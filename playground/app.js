@@ -1,0 +1,429 @@
+import * as T from "./three.module.min.js";
+import { loadPerson } from "./actor.js";
+import { animateVoice, say, speaking, stop } from "./voice.js";
+
+const $ = (q) => document.querySelector(q);
+const canvas = $("canvas"),
+  hover = $("#hover"),
+  form = $("form"),
+  input = $("input");
+const all = [...document.querySelectorAll("#cast button")];
+const people = [
+  {
+    path: "pilot",
+    name: "Elias",
+    voice: /Daniel|Alex|Aaron|David/i,
+    rate: 0.94,
+    pitch: 0.89,
+    lines: [
+      "I'm Elias. I used to fly planes. Now I mostly walk.",
+      "Let’s get a little closer. Can you see the grey in my hair?",
+    ],
+  },
+  {
+    path: "botanist",
+    name: "Maya",
+    voice: /Samantha|Ava|Zira|Serena/i,
+    rate: 1,
+    pitch: 1.04,
+    lines: ["Hey, I'm Maya. Welcome to HumanKit.", "I work with plants. This room could use a few."],
+  },
+  {
+    path: "chef",
+    name: "Kai",
+    voice: /Tom|Evan|Mark|Fred|Ryan/i,
+    rate: 1.01,
+    pitch: 0.97,
+    lines: ["Hi, I'm Kai. Anyone else getting hungry?", "I think we’ve walked enough. How about lunch?"],
+  },
+];
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(29, 1, 0.008, 60);
+const V = T.Vector3,
+  pi = Math.PI;
+const clamp = T.MathUtils.clamp,
+  lerp = T.MathUtils.lerp;
+const ease = (v) => v * v * (3 - 2 * v);
+const angle = (to, from) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const target = new V(0, innerHeight < 590 ? 0.88 : 0.794, 0);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let renderer,
+  selected = -1,
+  paused = reduced,
+  previous = 0,
+  ready = false,
+  nextVoice = 1;
+let yaw = 0,
+  tilt = 0.085,
+  radius = 4.75,
+  goalY = yaw,
+  goalT = tilt,
+  goalR = radius,
+  pan = 0;
+function reframing() {
+  const focus = selected >= 0;
+  const height = innerHeight;
+  const fov = height < 590 ? 0.64 : clamp(1 - 282 / height, 0.65, 0.79);
+  const frame = focus ? 0.312 : 2.045;
+  return Math.max(frame / fov, (focus ? 0.285 : 3.23) / camera.aspect) / 0.5173;
+}
+function size() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(2850000 / (innerWidth * innerHeight))));
+  renderer.setSize(innerWidth, innerHeight, false);
+  goalR = reframing();
+  if (!ready) radius = goalR;
+}
+function studio() {
+  const plane = new T.Mesh(
+    new T.PlaneGeometry(60, 60),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader:
+        "varying vec2 xy; void main(){xy=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `varying vec2 xy;
+      void main(){
+        vec2 w=xy*2.;
+        vec2 g=abs(fract(w+.5)-.5);
+        vec2 line=g/max(fwidth(w),vec2(.0005));
+        float grid=1.-smoothstep(.02,1.1,min(line.x,line.y));
+        float d=length(xy);
+        float fade=1.-smoothstep(1.1,5.8,d);
+        float dotInk=(1.-smoothstep(.002,.012,length(g)))*.075;
+        gl_FragColor=vec4(.38,.46,.55,(.049+.056*grid+dotInk)*fade);
+      }`,
+    }),
+  );
+  plane.rotation.x = -pi * 0.5;
+  plane.renderOrder = -2;
+  scene.add(plane);
+}
+function closeForm() {
+  form.hidden = true;
+  $("#write").setAttribute("aria-expanded", "false");
+}
+function current() {
+  return people[selected < 0 ? nextVoice : selected];
+}
+function focus(i) {
+  if (i !== selected) stop();
+  hover.hidden = true;
+  selected = i;
+  document.body.classList.toggle("portrait", i >= 0);
+  pan = 0;
+  goalY = 0;
+  goalT = i < 0 ? 0.085 : 0;
+  goalR = reframing();
+  all.forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.id) === i));
+  $("#name").textContent = current().name;
+  if (i >= 0) {
+    if (paused) goalY = people[i].yaw;
+    people[i].focusHeading = goalY;
+  }
+}
+function toggle() {
+  paused = !paused;
+  const label = paused ? "Resume walking" : "Pause walking";
+  const b = $("#pause");
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.querySelector("svg").innerHTML = paused
+    ? '<path fill="currentColor" d="m6 4 13 8L6 20z"/>'
+    : '<path stroke-width="3.6" d="M8 5v14m8-14v14"/>';
+}
+function speak(text) {
+  const actor = current();
+  const index = text ? -1 : actor.turn++ % actor.lines.length;
+  if (index >= 0) text = actor.lines[index];
+  if (selected < 0) focus(actor.index);
+  closeForm();
+  say(actor, text, index);
+  nextVoice = (actor.index + 1) % 3;
+}
+function listen() {
+  $("#pause").onclick = toggle;
+  if (paused) {
+    paused = false;
+    toggle();
+  }
+  $("#reset").onclick = () => {
+    closeForm();
+    focus(-1);
+  };
+  all.forEach((b) => (b.onclick = () => focus(+b.dataset.id)));
+  $("#speak").onclick = () => {
+    if (speaking()) stop();
+    else speak();
+  };
+  $("#write").onclick = () => {
+    if (!form.hidden) return closeForm();
+    stop();
+    $("#name").textContent = current().name;
+    form.hidden = false;
+    $("#write").setAttribute("aria-expanded", "true");
+    input.focus();
+  };
+  $(".close").onclick = closeForm;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (input.value.trim()) speak(input.value.trim());
+  };
+  const expand = $("#expand");
+  if (!document.fullscreenEnabled) expand.hidden = true;
+  expand.onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      expand.hidden = true;
+    }
+  };
+  document.onfullscreenchange = () => {
+    const on = !!document.fullscreenElement;
+    const label = on ? "Exit fullscreen" : "Enter fullscreen";
+    expand.setAttribute("aria-label", label);
+    expand.title = label;
+    expand
+      .querySelector("path")
+      .setAttribute("d", on ? "M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4" : "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5");
+  };
+  window.addEventListener("resize", size);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!form.hidden) closeForm();
+      else if (speaking()) stop();
+      else focus(-1);
+    }
+    if (e.target === input || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("button")) return;
+    if (e.key === " ") {
+      toggle();
+      e.preventDefault();
+    }
+    if (e.key === "ArrowLeft") goalY -= 0.16;
+    if (e.key === "ArrowRight") goalY += 0.16;
+    if (e.key === "ArrowUp") goalT = clamp(goalT + 0.1, -0.39, 1.13);
+    if (e.key === "ArrowDown") goalT = clamp(goalT - 0.1, -0.39, 1.13);
+    if (e.key === "+" || e.key === "=") zoom(-0.13);
+    if (e.key === "-") zoom(0.13);
+    if (["0", "1", "2", "3"].includes(e.key)) focus(+e.key - 1);
+  });
+}
+
+// Hit-test projected body capsules instead of a static rest-pose triangle mesh.
+function screen(p) {
+  const v = p.clone().project(camera);
+  return { x: ((1 + v.x) * innerWidth) / 2, y: ((1 - v.y) * innerHeight) / 2, z: v.z };
+}
+function pick(x, y) {
+  let hit = null,
+    nearest = Infinity;
+  for (const a of people) {
+    if (!a.obj.root.visible) continue;
+    const p = a.obj.root.position,
+      h = a.obj.h,
+      top = screen(p.clone().add(new V(0, h, 0))),
+      base = screen(p);
+    const t = clamp((y - top.y) / (base.y - top.y), 0, 1);
+    const width = clamp((t < 0.14 ? 0.09 : 0.16) * (base.y - top.y), 22, innerWidth * 0.49);
+    const dx = x - lerp(top.x, base.x, t),
+      dy = y - lerp(top.y, base.y, t);
+    if (dx * dx + dy * dy < width * width && top.z < nearest) {
+      hit = { a, top };
+      nearest = top.z;
+    }
+  }
+  return hit;
+}
+function zoom(z) {
+  goalR = clamp(goalR * Math.exp(z), selected < 0 ? 1.08 : 0.44, Math.max(12, reframing() * 1.5));
+}
+let dragging = false;
+function controls() {
+  const pointers = new Map();
+  let origin, pinch;
+  const spread = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+  };
+  canvas.onpointerdown = (e) => {
+    closeForm();
+    hover.hidden = true;
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      origin = [e.clientX, e.clientY];
+      dragging = false;
+    } else {
+      pinch = spread();
+      dragging = true;
+    }
+  };
+  canvas.onpointermove = (e) => {
+    const x = e.clientX,
+      y = e.clientY,
+      last = pointers.get(e.pointerId);
+    if (!last) {
+      const hit = selected < 0 && pick(x, y);
+      canvas.style.cursor = hit ? "pointer" : "grab";
+      hover.hidden = !hit;
+      if (hit) {
+        hover.style.left = hit.top.x + "px";
+        hover.style.top = hit.top.y - 10 + "px";
+        hover.textContent = hit.a.name;
+      }
+      return;
+    }
+    pointers.set(e.pointerId, { x, y });
+    if (pointers.size > 1) {
+      const d = spread();
+      zoom(Math.log(pinch / d));
+      pinch = d;
+    } else if (dragging || Math.hypot(x - origin[0], y - origin[1]) > 4) {
+      dragging = true;
+      canvas.style.cursor = "grabbing";
+      if (e.buttons === 2 || e.shiftKey)
+        pan = clamp(pan + ((y - last.y) * radius * 0.52) / innerHeight, -1.55, 0.9);
+      else {
+        goalY -= (x - last.x) * 0.007;
+        goalT = clamp(goalT + (y - last.y) * 0.005, -0.39, 1.13);
+      }
+    }
+  };
+  canvas.onpointerleave = () => (hover.hidden = true);
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onpointerup = (e) => {
+    if (!dragging && pointers.has(e.pointerId) && e.button === 0) {
+      const hit = pick(e.clientX, e.clientY);
+      if (hit && selected < 0) focus(hit.a.index);
+      else if (!hit && selected >= 0) focus(-1);
+    }
+    pointers.delete(e.pointerId);
+    canvas.style.cursor = "grab";
+  };
+  canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      zoom(clamp(e.deltaY * (e.deltaMode ? 0.035 : e.ctrlKey ? 0.008 : 0.0018), -0.45, 0.45));
+    },
+    { passive: false },
+  );
+}
+function setup(person, i, obj) {
+  const z = [-0.36, 0.01, -0.58][i],
+    x = (i - 1) * 1.04;
+  Object.assign(person, {
+    obj,
+    index: i,
+    turn: 0,
+    phase: [0.17, 0.58, 0.32][i],
+    yaw: (1 - i) * 0.21,
+    talk: new V(),
+    gait: 0,
+    local: i * 2.21,
+  });
+  obj.root.position.set(x, 0, z);
+  scene.add(obj.root);
+  // Independent forward, turn, return and rest beats, offset in time.
+  person.route = [
+    [x + (1 - i) * 0.09, 0.57 - (i % 2) * 0.07, 0.72, 1.26 + i * 0.47],
+    [x + (i - 1) * 0.12, -0.83, 0.85, 0.08],
+    [x, -0.46, 0.5, 1.8 + i * 0.59],
+  ];
+  person.stop = 0;
+  person.wait = i * 0.28 + 0.35;
+}
+function walk(a, dt) {
+  const obj = a.obj,
+    inspecting = selected === a.index;
+  const p = obj.root.position;
+  let gait = 0,
+    heading = a.yaw;
+  if (!paused) {
+    if (inspecting) heading = a.focusHeading ?? 0;
+    else if (a.wait > 0) {
+      a.wait -= dt;
+      heading = -p.x * 0.25;
+    } else {
+      const [x, z, speed, wait] = a.route[a.stop];
+      const dx = x - p.x,
+        dz = z - p.z,
+        d = Math.hypot(dx, dz);
+      heading = Math.atan2(dx, dz);
+      const turn = Math.abs(angle(heading, a.yaw));
+      const velocity = speed * clamp((0.88 - turn) / 0.63, 0, 1) * clamp(d / 0.24, 0.3, 1);
+      const move = Math.min(d, velocity * dt);
+      gait = velocity / speed;
+      a.phase = (a.phase + move / ((0.875 * obj.h) / 1.76)) % 1;
+      if (d > 0.002) {
+        p.x += (move * dx) / d;
+        p.z += (move * dz) / d;
+      }
+      if (d < 0.012) {
+        a.wait = wait;
+        a.stop = (a.stop + 1) % a.route.length;
+      }
+    }
+    const diff = angle(heading, a.yaw);
+    a.yaw += clamp(diff, -dt * 3.3, dt * 3.3);
+    a.gait = lerp(a.gait, gait, 1 - Math.exp(-12 * dt));
+    a.local += dt;
+  }
+  obj.root.rotation.y = a.yaw;
+  animateVoice(a, a.talk, dt);
+  obj.move(a.local, a.phase, a.gait, a.talk, inspecting);
+}
+function frame(ms) {
+  const dt = Math.min(0.066, (ms - previous) / 1000);
+  previous = ms;
+  const s = reduced ? 1 : 1 - Math.exp(-8.4 * dt);
+  for (const p of people) walk(p, dt);
+  const goal = new V(0, innerHeight < 590 ? 0.88 : 0.794, 0);
+  if (selected >= 0) {
+    const o = people[selected].obj;
+    goal.copy(o.root.position).add(new V(0, o.eye - 0.051, 0.047));
+  }
+  goal.y += pan;
+  target.lerp(goal, s);
+  radius = lerp(radius, goalR, s);
+  yaw += angle(goalY, yaw) * s;
+  tilt = lerp(tilt, goalT, s);
+  camera.position
+    .set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt))
+    .multiplyScalar(radius)
+    .add(target);
+  camera.position.y = Math.max(0.06, camera.position.y);
+  camera.lookAt(target);
+  for (const a of people) {
+    a.obj.root.visible = selected < 0 || selected === a.index || radius > 2.7;
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+async function init() {
+  renderer = new T.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  size();
+  studio();
+  const objects = await Promise.all(people.map((a) => loadPerson(a.path)));
+  people.forEach((p, i) => setup(p, i, objects[i]));
+  listen();
+  controls();
+  $("#loading").hidden = true;
+  $("footer").hidden = false;
+  ready = true;
+  requestAnimationFrame(frame);
+}
+init().catch((error) => {
+  console.error(error);
+  $("#loading").textContent = renderer
+    ? "Couldn’t load the characters. Please reload the page."
+    : "This playground needs WebGL 2. Try a browser with hardware acceleration enabled.";
+});

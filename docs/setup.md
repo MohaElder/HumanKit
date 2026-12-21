@@ -36,7 +36,7 @@ workspace/
 
 Explicit environment settings win. The original nested FaceKit workspace and dated BodyKit layout are supported. HumanKit looks for Blender in Applications and then on PATH. For the body interpreter it tries the original Homebrew Anaconda Python and then the Python running the command.
 
-If a path exists in the current project, use it and repeat the check. If an external kit is absent, identify the missing workspace in one short message and ask for its location or a provisioned machine. Avoid generating paid references for a blocked build. The prompt kit, writing a character brief, preparing a JSON spec, and reviewing complete existing takes work without those kits.
+If a path exists in the current project, use it and repeat the check. If an external kit is absent, identify the missing workspace in one short message and ask for its location or a provisioned machine. Avoid generating paid references for a blocked build. Writing a character brief, preparing a JSON spec, and reviewing complete existing takes work without those kits.
 
 ## Reproduce a build
 

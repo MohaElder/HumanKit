@@ -21,8 +21,12 @@ class OnboardingTests(unittest.TestCase):
         )
         for path in [
             "AGENTS.md",
-            "start.html",
             "docs/setup.md",
+            "docs/playground.md",
+            "playground/index.html",
+            "playground/app.js",
+            "playground/actor.js",
+            "playground/voice.js",
             ".agents/skills/humankit-cast/SKILL.md",
         ]:
             self.assertTrue((root / path).is_file(), path)

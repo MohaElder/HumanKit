@@ -1,0 +1,465 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #1b1e25;
+  --secondary: #58616f;
+  --blue: #3158f5;
+  font:
+    16px/1.35 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Arial,
+    sans-serif;
+  color: var(--ink);
+}
+html,
+body,
+main {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  background: #ecf0f5;
+}
+[hidden] {
+  display: none !important;
+}
+main {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 49% 45%, #fff 0%, #f5f7fa 42%, #e6ebf2 94%);
+}
+canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+  cursor: grab;
+}
+header,
+footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  pointer-events: none;
+  align-items: center;
+  user-select: none;
+}
+header {
+  justify-content: space-between;
+  padding: max(26px, env(safe-area-inset-top)) 32px 0;
+}
+h1 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 680;
+  letter-spacing: -1.15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+h1 span {
+  display: flex;
+  align-items: center;
+  color: var(--secondary);
+  font-size: 16px;
+  letter-spacing: -0.4px;
+  font-weight: 450;
+}
+h1 span:before {
+  content: "";
+  height: 17px;
+  width: 1px;
+  background: #b8c0cb;
+  transform: skew(-14deg);
+  margin: 0 16px 0 6px;
+}
+svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.logo {
+  width: 38px;
+  height: 38px;
+  color: var(--blue);
+}
+.glass {
+  background: rgba(255, 255, 255, 0.91);
+  backdrop-filter: blur(22px);
+  border: 1px solid #ffffffed;
+  box-shadow:
+    0 8px 28px #29375012,
+    0 2px 4px #2937500e,
+    0 0 0 1px #2d43500a;
+  pointer-events: auto;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: none;
+  border-radius: 50px;
+  transition:
+    background 0.17s,
+    transform 0.17s,
+    color 0.17s;
+}
+button:hover {
+  background: #e8ecf3;
+}
+button:active {
+  transform: scale(0.94);
+}
+button:focus-visible,
+input:focus-visible,
+canvas:focus-visible {
+  outline: 3px solid #627dfa;
+  outline-offset: 1px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 40px;
+  gap: 2px;
+}
+.toolbar button {
+  width: 40px;
+  height: 40px;
+}
+.toolbar svg {
+  width: 19px;
+  height: 19px;
+}
+#loading {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--secondary);
+  width: min(360px, 90%);
+}
+.loader {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #ced6f2;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  margin: 0 auto 14px;
+  animation: spin 0.88s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+footer {
+  bottom: max(22px, env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: 16px;
+}
+.dock,
+#cast,
+.actions,
+.hints,
+.hints span {
+  display: flex;
+  align-items: center;
+}
+.dock {
+  border-radius: 50px;
+  padding: 8px;
+  gap: 15px;
+}
+#cast {
+  gap: 2px;
+}
+#cast button {
+  height: 48px;
+  padding: 0 12px 0 6px;
+  gap: 7px;
+  letter-spacing: -0.22px;
+  font-size: 15px;
+  font-weight: 540;
+}
+#cast button:first-child {
+  padding: 0 17px;
+  gap: 8px;
+  margin-right: 4px;
+}
+#cast img {
+  background: #d7dce3;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+}
+#cast [aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.actions {
+  border-radius: 50px;
+  background: var(--blue);
+  color: white;
+}
+.actions button:hover,
+form button[type="submit"]:hover {
+  background: #2446d8;
+}
+#speak {
+  height: 48px;
+  padding: 0 14px 0 19px;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 550;
+  border-radius: 40px 0 0 40px;
+}
+#write {
+  position: relative;
+  border-radius: 0 40px 40px 0;
+  height: 48px;
+  width: 37px;
+  padding-right: 4px;
+}
+#write::before {
+  content: "";
+  height: 20px;
+  position: absolute;
+  left: 0;
+  border-left: 1px solid #ffffff4d;
+}
+#write svg {
+  width: 17px;
+  transition: transform 0.2s;
+}
+#write[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.hints {
+  gap: 24px;
+  color: var(--secondary);
+  font-size: 13px;
+  letter-spacing: -0.06px;
+}
+.hints svg {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+}
+.hints b {
+  font-weight: 400;
+  margin-right: 0.24em;
+}
+#hover,
+.caption {
+  padding: 9px 15px;
+  color: white;
+  background: #171c25ef;
+  box-shadow: 0 4px 15px #1328481c;
+  border-radius: 20px;
+}
+#hover {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  font-size: 14px;
+}
+.caption {
+  max-width: min(600px, 91vw);
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.caption #speaker {
+  color: #c2ccff;
+  font-weight: 600;
+  margin-right: 5px;
+}
+.caption small {
+  display: block;
+  color: #d3d8e0;
+  font-size: 13px;
+  margin-top: 4px;
+}
+#composer {
+  padding: 18px;
+  width: min(460px, 94vw);
+  border-radius: 24px;
+  position: relative;
+}
+#composer label {
+  display: block;
+  font-weight: 580;
+  margin: 0 0 13px 3px;
+}
+#composer .close {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  width: 34px;
+  height: 34px;
+}
+#composer div {
+  display: flex;
+  gap: 8px;
+}
+input {
+  min-width: 0;
+  flex: 1;
+  background: #eff2f7;
+  border: 1px solid #dfe3e8;
+  border-radius: 30px;
+  padding: 11px 15px;
+}
+form button[type="submit"] {
+  font-weight: 550;
+  background: var(--blue);
+  color: white;
+  padding: 0 18px;
+}
+@media (max-width: 650px) {
+  header {
+    padding: max(17px, env(safe-area-inset-top)) 15px 0;
+  }
+  h1 {
+    font-size: 19px;
+    gap: 6px;
+  }
+  h1 span {
+    font-size: 14px;
+  }
+  h1 span:before {
+    margin: 0 9px 0 4px;
+  }
+  .logo {
+    width: 30px;
+    height: 30px;
+  }
+  .toolbar {
+    padding: 3px;
+    gap: 0;
+  }
+  .toolbar button {
+    width: 34px;
+    height: 34px;
+  }
+  .toolbar svg {
+    width: 17px;
+    height: 17px;
+  }
+  #cast button span {
+    display: none;
+  }
+  .dock {
+    padding: 6px;
+    gap: 8px;
+  }
+  #cast button,
+  #cast button:first-child {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+  }
+  #speak {
+    height: 44px;
+    padding: 0 10px 0 13px;
+    gap: 6px;
+  }
+  #write {
+    width: 33px;
+    height: 44px;
+  }
+  .hints {
+    gap: 14px;
+    font-size: 12px;
+  }
+  .hints svg {
+    margin-right: 4px;
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-width: 370px) {
+  h1 span,
+  #speak svg,
+  .hints svg {
+    display: none;
+  }
+  .dock {
+    gap: 4px;
+  }
+  #cast {
+    gap: 0;
+  }
+}
+@media (max-height: 590px) {
+  header {
+    padding: 10px 14px 0;
+  }
+  footer {
+    bottom: 10px;
+    gap: 6px;
+  }
+  .hints {
+    display: none;
+  }
+  .dock {
+    padding: 4px;
+  }
+  .caption {
+    max-height: 100px;
+    overflow: auto;
+  }
+}
+.portrait .hints {
+  color: white;
+  text-shadow: 0 1px 3px #000a;
+}
+.portrait footer:before {
+  content: "";
+  position: absolute;
+  inset: auto 0 -55px;
+  height: 132px;
+  background: linear-gradient(transparent, #10151f88);
+  z-index: -1;
+}
+@media (pointer: coarse) {
+  .hints b {
+    font-size: 0;
+    margin-right: 3px;
+  }
+  .hints b:after {
+    content: "Pinch";
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

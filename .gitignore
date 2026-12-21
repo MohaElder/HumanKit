@@ -2,7 +2,6 @@
 !/.gitignore
 !/README.md
 !/AGENTS.md
-!/start.html
 !/docs/
 !/docs/*.md
 !/tools/
@@ -18,3 +17,8 @@
 !/.agents/skills/humankit-cast/agents/
 !/.agents/skills/humankit-cast/agents/openai.yaml
 !/person.py
+!/playground/
+!/playground/*.py
+!/playground/*.js
+!/playground/*.css
+!/playground/*.html

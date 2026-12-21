@@ -2,6 +2,10 @@
 
 Turn a character description or a set of portraits into an editable, clothed Blender character. Get a full-body scene, six facial expressions and a local page with nine Cycles views.
 
+**[Open the HumanKit Playground](https://humankit-playground.silky-rook-5783.chatgpt.site)** · Private GPT Site
+
+Watch three sample characters walk through the studio. Drag to orbit, scroll or pinch to zoom, then pick a face and press **Speak**. The menu beside Speak lets you write a line. [Controls and local build](docs/playground.md)
+
 ## Start with one message
 
 Open this folder in your coding agent and paste the following. Change the character description or attach your own reference views.
@@ -13,7 +17,7 @@ silver curls, broad shoulders, a dark green tee and charcoal trousers.
 Show me the portrait and full body, then link the Blender scene and review page.
 ```
 
-Prefer a different starting point? Open [the prompt kit](start.html) locally to create a character, refit an existing one or compare two builds. It includes the path to this checkout in the message. You can also ask to approve the reference sheet before modeling.
+You can also ask to approve the reference sheet before modeling, refit a saved character or compare two takes.
 
 **What you need** — A coding agent with local shell access, Blender and the separately supplied FaceKit and BodyKit workspaces. Creating reference images from text also needs an image-capable agent. The agent checks your setup before starting. [Runtime setup](docs/setup.md) · [本机中文手册](docs/local.zh-CN.md)
 
@@ -33,6 +37,6 @@ Prefer a different starting point? Open [the prompt kit](start.html) locally to 
 | Refit an existing character | Keep its verified head, hair and expression rig. Change height, shoulders, waist, hips, skin detail or garment colors. |
 | Compare takes | Inspect matching views side by side and open each scene or check report. |
 
-The face has 68 editable shape keys. The body holds a static standing pose. The fitted tee and trousers support color changes. Full-body animation and garment reconstruction from photos are future work.
+The face has 68 editable shape keys. The Blender body holds a static standing pose. The playground adds procedural walking in the browser. The fitted tee and trousers support color changes. Reconstructing garments from photos remains future work.
 
 See the [role examples](examples/), [build command](person.py) and [checks](tools/check.py). This checkout contains the integration code. Model weights, personal images, generated scenes and the production workspaces stay outside Git.

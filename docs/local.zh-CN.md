@@ -1,6 +1,8 @@
 # HumanKit · 本机操作手册
 
-[返回项目入口](../README.md) · [生成一条可复制的指令](../start.html)
+[返回项目入口](../README.md)
+
+[打开 HumanKit Playground](https://humankit-playground.silky-rook-5783.chatgpt.site)（私有 GPT Site）。拖动旋转视角，滚轮或双指缩放。点选人物后按 Speak 播放台词。旁边的菜单可以输入自定义台词。[本地构建说明](playground.md)
 
 此页中的素材链接指向原始制作环境。新克隆的仓库只包含代码、配置和文档，配置方法见 [Setup](setup.md)。
 
