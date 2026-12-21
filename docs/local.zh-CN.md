@@ -10,6 +10,10 @@
 
 **本机入口**　[角色对照](../builds/index.html) · [Agent Skill](../.agents/skills/humankit-cast/SKILL.md) · [BodyKit 原始交接](../../../../2026-12-19/he/outputs/BodyKit-Handoff/START_HERE.md)
 
+### 身体照片拟合
+
+给出身高和全身正面照，最好再提供同一站姿的侧面和背面。也可以用生成的全身三视图作为造型目标。把身体参考和脸部参考分目录存放，给构建命令追加 `--body-refs "$BODY_REF"`。用 `--fit-only` 可先试算身材参数。正面和侧面用于拟合，背面留作检查。报告中的轮廓宽度包含衣物，生成图只表达造型意图。[说明与验收方法](body-fit.md)
+
 ### 首次集成验证
 
 | 本机 Blender 场景 | 输入 | 头皮到足底 | 颈部焊接点 | 本次用时 |

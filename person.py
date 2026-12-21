@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from tools.review import VIEWS, write_review
+from tools.proportions import HEAD, LIMITS
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE / "tools"
@@ -86,7 +87,17 @@ def parse(d):
     b = d.get("body")
     require(
         isinstance(b, dict)
-        and set(b) <= {"base", "height_cm", "identity", "shoulders", "waist", "hips"},
+        and set(b)
+        <= {
+            "base",
+            "height_cm",
+            "identity",
+            "shoulders",
+            "waist",
+            "hips",
+            *LIMITS,
+            *HEAD,
+        },
         "Invalid body",
     )
     require(b.get("base") in ("Leif", "Mira"), "Specify a BodyKit base of Leif or Mira")
@@ -96,6 +107,12 @@ def parse(d):
     )
     for k in ["shoulders", "waist", "hips"]:
         require(number(b.setdefault(k, 0.0), -1.0, 1.0), k)
+    for key, limit in LIMITS.items():
+        if key in b:
+            require(number(b[key], -limit, limit), key)
+    for key, limits in HEAD.items():
+        if key in b:
+            require(number(b[key], *limits), key)
     if "identity" in b:
         v = b["identity"]
         require(
@@ -190,22 +207,10 @@ def references(folder):
     return files
 
 
-def dependencies(base, fresh):
+def dependencies(base, fresh, fit_only=False):
     body = [
-        GALLERY,
         P / "MHR-LICENSE.txt",
-        *(
-            P / (name + ".py")
-            for name in (
-                "rig",
-                "fit",
-                "dress",
-                "mesh",
-                "nodes",
-                "surface_in",
-                "wardrobe",
-            )
-        ),
+        *(P / (name + ".py") for name in ("rig", "dress", "mesh")),
         P / "db" / base / "Mira.json",
         M / "lod0.npz",
         M / "rig.npz",
@@ -214,8 +219,18 @@ def dependencies(base, fresh):
     groups = {
         "BODYKIT_ROOT": body,
         "HUMANKIT_PYTHON": [Path(PY)],
-        "BLENDER": [Path(BLENDER)],
     }
+    if not fit_only:
+        body.extend(
+            [
+                GALLERY,
+                *(
+                    P / (name + ".py")
+                    for name in ("fit", "nodes", "surface_in", "wardrobe")
+                ),
+            ]
+        )
+        groups["BLENDER"] = [Path(BLENDER)]
     if fresh:
         groups["FACEKIT_ROOT"] = [
             N / "actor.sh",
@@ -235,9 +250,9 @@ def dependencies(base, fresh):
     return groups
 
 
-def missing_files(base, fresh):
+def missing_files(base, fresh, fit_only=False):
     missing = {}
-    for key, files in dependencies(base, fresh).items():
+    for key, files in dependencies(base, fresh, fit_only).items():
         for file in files:
             mode = (
                 os.X_OK
@@ -332,10 +347,27 @@ def main():
         type=Path,
         help="Build a fresh FaceKit head first from this approved reference folder",
     )
+    p.add_argument(
+        "--body-refs",
+        type=Path,
+        help="Fit stature-normalized silhouettes from a body turnaround or full-length photos",
+    )
+    p.add_argument(
+        "--fit-only",
+        action="store_true",
+        help="Write fitted.json and body-fit.json without a head or Blender",
+    )
     p.add_argument("--quality", default="studio", choices=["proof", "studio"])
     args = p.parse_args()
     if args.doctor:
-        if args.spec or args.refs or args.out or args.check_inputs:
+        if (
+            args.spec
+            or args.refs
+            or args.out
+            or args.check_inputs
+            or args.body_refs
+            or args.fit_only
+        ):
             p.error("--doctor only needs an optional --base and --actor")
         report = doctor(args.base or "Leif", args.actor)
         print(json.dumps(report, indent=2))
@@ -346,11 +378,46 @@ def main():
         p.error("provide a spec for a build. --actor and --base are for --doctor")
     if not args.check_inputs and not args.out:
         p.error("provide --out for a build")
+    if args.fit_only and (not args.body_refs or args.refs):
+        p.error("--fit-only requires --body-refs and cannot create a head with --refs")
     spec = parse(read(args.spec))
     actor = spec["actor"]
-    source = preflight(spec, args.refs)
+    if args.fit_only:
+        missing = missing_files(spec["body"]["base"], False, fit_only=True)
+        require(
+            not missing, "Missing body dependencies\n" + json.dumps(missing, indent=2)
+        )
+        source = None
+    else:
+        source = preflight(spec, args.refs)
+    if args.body_refs:
+        fit_cmd = [
+            PY,
+            "-B",
+            TOOLS / "body_fit.py",
+            args.body_refs.resolve(),
+            "--height",
+            str(spec["body"]["height_cm"]),
+        ]
     if args.check_inputs:
-        print("Ready", actor, "from", args.refs or source[0])
+        if args.body_refs:
+            result = subprocess.run(
+                [*fit_cmd, "--inspect"], capture_output=True, text=True
+            )
+            if result.returncode:
+                p.error(
+                    result.stderr.strip().splitlines()[-1]
+                    if result.stderr.strip()
+                    else "Body reference inspection failed"
+                )
+            for view, record in json.loads(result.stdout)["views"].items():
+                print(view, ", ".join(record["bands"]))
+        print(
+            "Ready",
+            actor,
+            "from",
+            args.refs or (source[0] if source else args.body_refs),
+        )
         return
     dest = args.out.resolve()
     dest.mkdir(parents=True, exist_ok=False)
@@ -376,7 +443,8 @@ def main():
         state["seconds"][stage] = round(time.monotonic() - t, 2)
         if r.returncode:
             raise RuntimeError(
-                str(log) + "\n" + log.read_text(errors="replace")[-1750:]
+                f"{log} (exit {r.returncode})\n"
+                + log.read_text(errors="replace")[-1750:]
             )
 
     def blend(stage, file):
@@ -396,6 +464,24 @@ def main():
         )
 
     try:
+        if args.body_refs:
+            # Validate and fit before spending a fresh FaceKit actor ID.
+            inputs = dict(spec, palmlab=str(P), mhr=str(M))
+            (dest / "fit-input.json").write_text(json.dumps(inputs, indent=2))
+            run("body-fit", *fit_cmd)
+            spec = parse(read(dest / "fitted.json"))
+            require(
+                spec["actor"] == actor
+                and spec["body"]["height_cm"] == inputs["body"]["height_cm"],
+                "Fitter changed actor or height",
+            )
+            report = read(dest / "body-fit.json")
+            state["body_fit"] = report["train"]
+            print("Body fit", report["train"], *report["warnings"], flush=True)
+            if args.fit_only:
+                state.update(status="fitted", stage="complete")
+                print(dest / "fitted.json", flush=True)
+                return
         if args.refs:
             run(
                 "cast",
@@ -432,6 +518,9 @@ def main():
         blend("check", scene)
         require(read(dest / "checks.json")["passed"], "Check failed")
         blend("studio", scene)
+        if args.body_refs:
+            run("proportions", PY, "-B", TOOLS / "body_eval.py")
+            state["proportions"] = read(dest / "body-proportions.json")
         state["views"] = {s: digest(dest / "views" / (s + ".png")) for s in VIEWS}
         require(digest(head) == job["sha256"], "Input changed")
         state.update(status="verified", stage="review", scene_sha256=digest(scene))

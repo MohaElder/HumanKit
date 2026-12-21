@@ -34,6 +34,8 @@ workspace/
 | `HUMANKIT_PYTHON` | Python executable for BodyKit with NumPy, SciPy, PyTorch and the MHR runtime dependencies. |
 | `BLENDER` | Blender executable, including the path inside the app bundle on macOS. |
 
+For [photo fitting](body-fit.md), the body interpreter also needs Pillow. Use `--check-inputs --body-refs "$BODY_REF"` to test image loading and silhouette extraction. The optional `--fit-only` route only uses the body interpreter, MHR and the BodyKit garment scripts.
+
 Explicit environment settings win. The original nested FaceKit workspace and dated BodyKit layout are supported. HumanKit looks for Blender in Applications and then on PATH. For the body interpreter it tries the original Homebrew Anaconda Python and then the Python running the command.
 
 If a path exists in the current project, use it and repeat the check. If an external kit is absent, identify the missing workspace in one short message and ask for its location or a provisioned machine. Avoid generating paid references for a blocked build. Writing a character brief, preparing a JSON spec, and reviewing complete existing takes work without those kits.

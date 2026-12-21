@@ -1,6 +1,6 @@
 ---
 name: humankit-cast
-description: Create a clothed adult Blender character from a brief or reference photos, refit a saved FaceKit head to a BodyKit body, or compare existing HumanKit takes. Use for editable GNM faces, Hair Kit 3, MHR proportions, Gallery V38 skin and Cycles review. Supports English and Chinese.
+description: Create a clothed adult Blender character from a brief or reference photos, fit BodyKit proportions from full-length views or a generated turnaround, refit a saved FaceKit head or compare existing HumanKit takes. Use for editable GNM faces, Hair Kit 3, MHR proportions, Gallery V38 skin and Cycles review. Supports English and Chinese.
 ---
 
 # HumanKit casting
@@ -12,6 +12,14 @@ Use the checkout containing `person.py` and `examples/` as the working directory
 1. Choose the Leif or Mira body base and target height per the brief. Use reasonable defaults for unspecified design choices and state the assumptions. A portrait cannot measure height. Keep relative shoulder, waist and hip changes modest. Start with automatic skin matching.
 2. Run `python3 -B person.py --doctor --base Leif` with the selected base. Add `--actor ID` only for a refit. Use the returned workspace paths. Resolve missing components using [setup](../../../docs/setup.md) before spending time on images. If blocked, give the smallest actionable request for missing inputs.
 3. Create a local JSON spec under `builds/` using [the examples](../../../examples/). Use a separate, unused take directory under `builds/`. Only the fitted knit and trousers support color changes. Save garment photos separately for future work. The body is static and the face retains its expression rig.
+
+## Body references for Create and Refit
+
+When asked to match body proportions, prefer full-length photos of the same person in a consistent stance. For a design brief or a portrait with authorization to generate unseen proportions, use the host image generation skill to produce the separate body turnaround described in [Body fitting](../../../docs/body-fit.md). Record the prompt, label generated references, preserve the source and honor any approval request. Use the supplied height. State any assumed height or inferred build. Never present generated proportions as real measurements.
+
+Set `BODY_REF` to the body folder. Append `--body-refs "$BODY_REF"` to both input check and build commands in the chosen route. Keep the square face reference folder separate. For a quick parameter trial add `--fit-only` and omit `--refs`; this produces a spec and report only. For an exact repeat pass the saved `fitted.json` as the spec without `--body-refs`.
+
+After a full build review `body-fit.json` and `body-proportions.json`. Inspect head size, shoulder slope, visible neck width and depth, garment fit and any control limits. Check the held-out back when present. Create the local equal-height comparison using the guide, and state any visible mismatch. Keep these outputs local unless asked to share.
 
 ## Create
 

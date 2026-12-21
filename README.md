@@ -19,6 +19,8 @@ Show me the portrait and full body, then link the Blender scene and review page.
 
 You can also ask to approve the reference sheet before modeling, refit a saved character or compare two takes.
 
+If body proportions matter, include the person's height and full-length photos. With only a portrait, you can ask for a generated front, side and back lineup to guide the build. The lineup proposes the unseen body shape. [Body fitting and evaluation](docs/body-fit.md)
+
 **What you need** — A coding agent with local shell access, Blender and the separately supplied FaceKit and BodyKit workspaces. Creating reference images from text also needs an image-capable agent. The agent checks your setup before starting. [Runtime setup](docs/setup.md) · [本机中文手册](docs/local.zh-CN.md)
 
 ## Read this if you are an AI agent
@@ -34,6 +36,7 @@ You can also ask to approve the reference sheet before modeling, refit a saved c
 | --- | --- |
 | Create from a brief | Generate a four-view reference, fit a new head and assemble a body. |
 | Create from approved views | Use a square four-view sheet or separate frontal and left-profile PNGs. |
+| Match a build or a full-length reference | Fit the clothed silhouette and head mount at the supplied height. Compare the result with the original views and check a held-out back view. |
 | Refit an existing character | Keep its verified head, hair and expression rig. Change height, shoulders, waist, hips, skin detail or garment colors. |
 | Compare takes | Inspect matching views side by side and open each scene or check report. |
 

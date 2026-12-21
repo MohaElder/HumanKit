@@ -12,12 +12,15 @@ from wardrobe import fabric
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import skin as gallery
+import mount
 from mesh_helpers import colors, studio, preserve_coordinates
 
 s = bpy.context.scene
 who = job["actor"]
 a = dict(np.load("joint.npz"))
 cfg = job["body"]
+if "head_width" in cfg or "head_length" in cfg:
+    mount.adapt(a, np.load("face.npz"), cfg)
 head = s.objects[who + " | Identity"]
 assert not Path("Person.blend").exists()
 for obj in list(s.objects):
@@ -147,6 +150,8 @@ for layer in ["Knit", "Chino"]:
     color = colors(job["wardrobe"][layer.lower()])
     fabric_mat = fabric(layer, color, who)
     if layer == "Knit":
+        if "shoulder_drop" in cfg:
+            mount.crew_neck(d, a)
         for node in fabric_mat.node_tree.nodes:
             if (
                 node.type == "MIX_RGB"
@@ -185,12 +190,12 @@ bpy.data.texts.new("HumanKit | Inputs.json").write(
         {k: v for k, v in job.items() if k not in ["palmlab", "mhr", "head"]}, indent=2
     )
 )
-bpy.data.texts.new(
-    "HumanKit | Read me"
-).write(f"""Local fitting. FaceKit GNM v4 and BodyKit MHR 1.2.2 LOD 0. MHR data and GNM data adapted for a custom identity, static pose, clothing, live seam and shading. See GNM LICENSE and MHR LICENSE.
+bpy.data.texts.new("HumanKit | Read me").write(
+    f"""Local fitting. FaceKit GNM v4 and BodyKit MHR 1.2.2 LOD 0. MHR data and GNM data adapted for a custom identity, static pose, clothing, live seam and shading. See GNM LICENSE and MHR LICENSE.
 Use 36 | Surface for V38 skin, hand, foot and vellus properties. Feet are fitted beneath the trousers. Use HumanKit | Controls custom properties for shoulders, waist and hips. Keep knit and chino visible. The skin coverage mask depends on the outfit.
 {head.name} is deliberately hidden. The Body geometry nodes sample it, joining the live face to the torso. Keep its render visibility off. Its shape keys accept the six FaceKit actions. The body pose is static.
-The file includes packed reference images. Keep local.""")
+The file includes packed reference images. Keep local."""
+)
 bpy.ops.object.select_all(action="DESELECT")
 rig.select_set(True)
 bpy.context.view_layer.objects.active = rig

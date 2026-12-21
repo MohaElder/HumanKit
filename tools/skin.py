@@ -223,6 +223,32 @@ def regions(head, body, a, g, ctrl):
     )
 
 
+def fit_ankle(points, leg, scale):
+    """Match the Gallery ankle to the calf under the hem. Leave soles and toes intact."""
+    heights = np.linspace(0.09, 0.196, 12) * scale
+
+    def envelope(surface):
+        centers, radii = [], []
+        for z in heights:
+            ring = surface[abs(surface[:, 2] - z) < 0.009 * scale, :2]
+            lo, hi = ring.min(0), ring.max(0)
+            centers.append((lo + hi) * 0.5)
+            radii.append((hi - lo) * 0.5)
+
+        def interpolate(values):
+            return np.column_stack(
+                [np.interp(points[:, 2], heights, col) for col in np.array(values).T]
+            )
+
+        return interpolate(centers), interpolate(radii)
+
+    src, r = envelope(points)
+    dst, radius = envelope(leg)
+    fitted = dst + (points[:, :2] - src) * 0.94 * radius / np.maximum(r, 0.001)
+    blend = smooth(points[:, 2] / scale, 0.083, 0.131)
+    return points[:, :2] + (fitted - points[:, :2]) * blend[:, None]
+
+
 def feet(job, rig, g, mat, ctrl):
     # V38 has its own connected toes and nail topology. Fit the ankles under
     # the existing trousers without ever assigning toe masks to MHR indices.
@@ -242,6 +268,8 @@ def feet(job, rig, g, mat, ctrl):
         dst = (xyz.min(0) + xyz.max(0)) * 0.5
         foot[side, :2] = (foot[side, :2] - source) * scale + dst
         foot[side, 2] = (foot[side, 2] - foot[side, 2].min()) * scale + 0.0002
+        if "identity" in job["body"]:
+            foot[side, :2] = fit_ankle(foot[side], mhr[mhr[:, 0] * sg > 0], scale)
     me = bpy.data.meshes.new("Gallery | Forefoot")
     ob = bpy.data.objects.new(job["actor"] + " | Feet", me)
     rig.users_collection[0].objects.link(ob)
