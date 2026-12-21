@@ -10,11 +10,17 @@ Select Elias, Maya or Kai to bring a face into view. In the group, drag to orbit
 
 The [exporter](../playground/export.py) opens the finished scenes in Blender. It evaluates the five expression actions on the welded face, samples blink and speech shapes and captures the resting head from eight directions plus the crown. With a throat-enabled build, two intermediate fields animate an occasional swallow. This motion is independent of speech.
 
-[Camera weighting](../playground/visibility.py) checks projected depth against the full head before blending captures, so hidden surfaces cannot borrow the colour of the nearest cheek or nose. Each expression also has a frontal capture for changes around the eyes and lips. The shader separates the inner wall of the mouth using the actor's incisor positions.
+[Camera weighting](../playground/visibility.py) checks projected depth against the full head before blending captures, so hidden surfaces cannot borrow the colour of the nearest cheek or nose. Each expression also has a frontal capture for changes around the eyes and lips. The shader bounds the mouth shadow around the incisor arch in all three dimensions. When changing this mask, check the rear hairline in addition to the open mouth.
 
 [Packing](../playground/pack.py) produces a walking mesh and a separate portrait for each person. Selecting a person loads their full facial geometry, high-resolution plates, thicker collar and about 56,000 individually lit strand curves. The other two stay at walking resolution. The viewer releases the previous portrait when switching actors. Let the portrait load before judging the hair. Use a profile and a three-quarter view as well as the front. The [WebGL renderer](../playground/actor.js) uses those shapes and the existing joint positions. It plants each foot with a two-bone leg solve. The walk runs in the browser and does not modify the source scenes.
 
 The [six demo lines](../playground/lines.py) use [Kokoro ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). Each clip has a 50 Hz mouth animation sampled from the sound. Custom speech uses approximate timing from browser word events. The preview has baked lighting, a simplified groom and procedural motion. Keep the Blender scenes for production renders.
+
+### Walking and turning
+
+[Locomotion](../playground/locomotion.js) plans an alternating sequence of footprints for each walk or turn. A half turn has four changes of heading and a final gathering step. The head looks ahead of the chest and hips. The pelvis shifts over the supporting leg while the other foot lifts. The renderer solves each knee in 3D using the actor's rest pose and moves the foot shadow with its contact point. Selecting someone in mid-stride lets them finish the step and bring the other foot in before facing the camera.
+
+Run `node --test tests/locomotion.test.mjs` with Node 22.18 or later to check travel, turns in both directions, stationary heel and toe positions, and interrupted walking. In the viewer, watch a turn from the side and pause mid-step to check sole contact. Resume and select a walking person, then return to **All**.
 
 ## Rebuild from finished scenes
 

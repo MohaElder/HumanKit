@@ -102,7 +102,9 @@ const shader = {
     // the face cameras see only closed lips. Suppress skin projected into it.
     vec2 oral=vec2(x/.034,(rest.y-bite.x)/.024);
     float arch=rest.z-bite.y+16.*x*x;
-    float wall=(1.-smoothstep(.95,1.22,length(oral)))*(1.-smoothstep(-.005,.0015,arch));
+    // Bound the back of the cavity too. The nape shares its XY projection.
+    float cavity=smoothstep(-.065,-.045,arch)*(1.-smoothstep(-.005,.0015,arch));
+    float wall=(1.-smoothstep(.95,1.22,length(oral)))*cavity*smoothstep(.006,.023,z);
     col=mix(col,vec3(.114,.027,.033)*(.75+.2*norm.z),wall);
     vec3 n=normalize(norm);
     vec3 V=normalize(sight);
@@ -139,8 +141,6 @@ const shader = {
       if(region>3.5)pigment=vec3(.79,.737,.653);
       vec3 inner=pigment*(.55+.45*incidence);
       color=mix(inner,color,.12+.49*exposure)*(.235+.765*exposure);
-    } else if(region<9.5 && p.y>-.085){
-      color=capture(p);
     } else {
       vec2 uv=vec2(.5+rest.x,.5+(rest.y-height*.5)*.5);
       vec4 a=texture2D(bodyA,uv);
@@ -168,7 +168,9 @@ const shader = {
         float stitch=1.-smoothstep(.35,1.12,abs(seam+3.3));
         color=mix(color,shirt*l*(.82+.3*stitch),band);
       }
-      if(region<9.5 && p.y>-.149){
+      // Sample the neck through a single branch. A split through fully opaque
+      // captures creates a mipmap seam along the boundary on some GPUs.
+      if(region<9.5 && p.y>-.175){
         float axis=1.-smoothstep(.061,.10,abs(rest.x));
         color=mix(color,capture(p),mix(smoothstep(-.117,-.085,p.y),smoothstep(-.170,-.110,p.y),axis));
       }
@@ -183,10 +185,18 @@ const shader = {
 `,
 };
 
-const TAU = Math.PI * 2;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const up = new T.Vector3(0, 1, 0);
 const V = T.Vector3,
   M = T.Matrix4;
+// Rotate the source segment into its solved direction, preserving the
+// axial turn of the thigh or calf that follows the knee and the ankle.
+function segment(matrix, a, b, start, end, twist) {
+  const q = new T.Quaternion().setFromAxisAngle(up, twist);
+  const before = b.clone().sub(a).normalize().applyQuaternion(q);
+  const after = end.clone().sub(start).normalize();
+  q.premultiply(new T.Quaternion().setFromUnitVectors(before, after));
+  matrix.makeRotationFromQuaternion(q).setPosition(start.clone().sub(a.clone().applyQuaternion(q)));
+}
 function pivot(out, parent, j, x = 0, y = 0, z = 0) {
   out.makeRotationFromEuler(new T.Euler(x, y, z, "YXZ"));
   const delta = j.clone().sub(j.clone().applyMatrix4(out));
@@ -372,7 +382,31 @@ class Person {
     cast.rotation.order = "YXZ";
     cast.rotation.y = -0.36;
     this.feet = [shadow(0.285, 0.62, 0.52), shadow(0.285, 0.62, 0.52)];
-    this.root.add(soft, cast, ...this.feet, this.mesh, this.hair);
+    for (const patch of this.feet) patch.rotation.order = "YXZ";
+    this.groundShadow = new T.Group();
+    this.groundShadow.add(soft, cast);
+    this.root.add(this.groundShadow, ...this.feet, this.mesh, this.hair);
+    this.legs = [2, 18].map((id, index) => {
+      const a = this.j[id],
+        k = this.j[id + 1],
+        foot = this.j[id + 2];
+      const axis = foot.clone().sub(a).normalize();
+      const pole = k.clone().sub(a);
+      pole.addScaledVector(axis, -pole.dot(axis));
+      if (pole.lengthSq() < 1e-8) pole.set(0, 0, 1);
+      return {
+        a,
+        k,
+        foot,
+        pole: pole.normalize(),
+        thigh: a.distanceTo(k),
+        shin: k.distanceTo(foot),
+        span: a.distanceToSquared(foot),
+        target: new V(),
+        bone: 6 + 3 * index,
+        patch: this.feet[index],
+      };
+    });
   }
   // Release close-up buffers when leaving a portrait. The lighter walking
   // version and current expression stay resident across camera changes.
@@ -451,56 +485,59 @@ class Person {
     const a = lift * lift * (3 - 2 * lift);
     u.lift.value.set(1 - Math.abs(2 * a - 1), Math.max(0, 2 * a - 1));
   }
-  // Solve hip and knee to keep the stance foot grounded as the pelvis travels.
-  leg(index, phase, amount, bob, sway) {
-    const b = this.bones,
-      j = this.j;
-    const i = index ? 9 : 6,
-      hip = index ? 18 : 2;
-    const a = j[hip],
-      k = j[hip + 1],
-      foot = j[hip + 2];
-    const q = (phase + index * 0.5) % 1;
-    const u = Math.max(0, (q - 0.56) / 0.44);
-    const lift = Math.sin(u * Math.PI);
-    const stride = q < 0.56 ? 1 - (2 * q) / 0.56 : -Math.cos(u * Math.PI);
-    const reach = (amount * stride * 0.245 * this.h) / 1.76;
-    const dy = amount * lift * 0.116;
-    const len = (a, k) => Math.hypot(a.y - k.y, k.z - a.z);
-    const L = len(a, k),
-      R = len(k, foot);
-    const dz = foot.z + reach - a.z,
-      down = a.y + bob - foot.y - dy;
-    const bend = Math.acos(clamp((down * down + dz * dz - L * L - R * R) / (2 * L * R), -1, 1));
-    const tilt = -Math.atan2(dz, down) - Math.atan2(R * Math.sin(bend), L + R * Math.cos(bend));
-    const top = Math.atan2(a.z - k.z, a.y - k.y),
-      base = Math.atan2(k.z - foot.z, k.y - foot.y);
-    const thigh = tilt - top,
-      shin = tilt + bend - base;
-    pivot(b[i], b[12], a, thigh, 0, -sway / 0.86);
-    pivot(b[i + 1], b[i], k, shin - thigh);
-    pivot(b[i + 2], b[i + 1], foot, -shin + lift * 0.32 * amount);
-    const plant = foot.clone().applyMatrix4(b[i + 2]);
-    // Small overreach at heel strike is absorbed by the ankle and sole.
-    b[i + 2].elements[13] += foot.y + dy - plant.y;
-    const patch = this.feet[index];
-    patch.position.set(plant.x, 0.001, plant.z + 0.05);
-    patch.material.uniforms.strength.value = 0.56 * Math.exp(-dy * 14);
+  // Both legs can swing out of the sagittal plane during a turn. Solve
+  // in 3D with a knee pole derived from this actor's neutral leg.
+  leg(leg, step) {
+    const { a, k, foot, pole, thigh, shin, target, bone: i, patch } = leg;
+    const b = this.bones;
+    const hip = a.clone().applyMatrix4(b[12]);
+    const axis = target.clone().sub(hip);
+    const d = axis.length();
+    axis.normalize();
+    const along = (thigh * thigh - shin * shin + d * d) / (2 * d);
+    const bend = Math.sqrt(Math.max(0, thigh * thigh - along * along));
+    const aim = pole.clone().applyAxisAngle(up, step.yaw * 0.65);
+    aim.addScaledVector(axis, -aim.dot(axis)).normalize();
+    const knee = hip.clone().addScaledVector(axis, along).addScaledVector(aim, bend);
+    segment(b[i], a, k, hip, knee, step.yaw * 0.42);
+    segment(b[i + 1], k, foot, knee, target, step.yaw * 0.83);
+    pivot(b[i + 2], null, foot, step.pitch, step.yaw);
+    b[i + 2].setPosition(
+      new V()
+        .setFromMatrixPosition(b[i + 2])
+        .add(target)
+        .sub(foot),
+    );
+    patch.position.set(target.x + 0.05 * Math.sin(step.yaw), 0.001, target.z + 0.05 * Math.cos(step.yaw));
+    patch.rotation.y = step.yaw;
+    patch.material.uniforms.strength.value = 0.56 * Math.exp(-step.lift * 18);
   }
-  move(t, q, amount, talk, dt, still) {
+  move(t, motion, talk, dt, still) {
     const j = this.j,
       b = this.bones;
-    const cycle = TAU * q,
-      swing = Math.cos(cycle - 0.21) * amount;
-    const sway = -Math.sin(cycle) * 0.023 * amount;
-    const bob = -(0.022 + 0.015 * Math.cos(cycle * 2)) * amount;
+    const { sway, swingArm: swing, weight: amount, chest, neck, feet } = motion;
+    let bob = motion.bob;
+    // Lower the pelvis at long steps rather than stretching a planted leg.
+    for (const [index, leg] of this.legs.entries()) {
+      const { a, foot, target, span } = leg,
+        step = feet[index];
+      target.copy(foot).applyAxisAngle(up, step.yaw);
+      target.x += step.x;
+      target.y += step.lift;
+      target.z += step.z;
+      const horizontal = (a.x + sway - target.x) ** 2 + (a.z - target.z) ** 2;
+      bob = Math.min(bob, target.y + Math.sqrt(Math.max(0, span - horizontal)) - a.y);
+    }
     b[12].makeTranslation(sway, bob, 0);
+    // The studio light stays on the same side of the room during a turn.
+    this.groundShadow.rotation.y = -motion.yaw;
+    this.groundShadow.position.x = sway;
     pivot(
       b[0],
       b[12],
       j[1],
       0.018 * amount + 0.006 * Math.sin(2.3 * t),
-      -0.074 * swing,
+      chest,
       0.012 * Math.cos(t * 1.4) + sway * 0.24,
     );
     pivot(
@@ -508,7 +545,7 @@ class Person {
       b[0],
       j[110],
       0.014 * Math.sin(1.7 * t) + talk.x * 0.046,
-      0.07 * swing + Math.sin(t * 1.25) * 0.046,
+      neck + Math.sin(t * 1.25) * 0.046,
       0.02 * Math.cos(t * 0.96),
     );
     for (let i = 0; i < 2; i++) {
@@ -524,7 +561,7 @@ class Person {
         side * (0.016 * amount + 0.012 * Math.sin(1.8 * t)),
       );
       pivot(b[offset + 1], b[offset], j[upper + 1], -0.075 - amount * 0.09 + side * swing * 0.065);
-      this.leg(i, q, amount, bob, sway);
+      this.leg(this.legs[i], feet[i]);
     }
     this.express(dt, t, talk, still);
   }

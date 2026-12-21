@@ -8,6 +8,7 @@
 !/tools/*.py
 !/tests/
 !/tests/*.py
+!/tests/*.test.mjs
 !/examples/
 !/examples/*.json
 !/.agents/

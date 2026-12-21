@@ -1,5 +1,6 @@
 import * as T from "./three.module.min.js";
 import { loadPerson } from "./actor.js";
+import { advancePlan, plan, sample } from "./locomotion.js";
 import { animateVoice, say, speaking, stop } from "./voice.js";
 
 const $ = (q) => document.querySelector(q);
@@ -408,13 +409,13 @@ function setup(person, i, obj) {
     index: i,
     emotion: "",
     turn: 0,
-    phase: [0.17, 0.58, 0.32][i],
+    firstFoot: i === 1 ? -1 : 1,
     yaw: (1 - i) * 0.21,
     talk: new V(),
-    gait: 0,
     local: i * 2.21,
   });
   obj.root.position.set(x, 0, z);
+  person.motion = sample(plan(obj.root.position, person.yaw, person.yaw, obj.h));
   scene.add(obj.root);
   // Independent forward, turn, return and rest beats, offset in time.
   person.route = [
@@ -425,46 +426,51 @@ function setup(person, i, obj) {
   person.stop = 0;
   person.wait = i * 0.28 + 0.35;
 }
-function walk(a, dt) {
-  const obj = a.obj,
-    inspecting = selected === a.index;
-  const p = obj.root.position;
-  let gait = 0,
-    heading = a.yaw;
-  if (!paused) {
-    if (inspecting) heading = a.focusHeading ?? 0;
-    else if (a.wait > 0) {
-      a.wait -= dt;
-      heading = -p.x * 0.25;
-    } else {
-      const [x, z, speed, wait] = a.route[a.stop];
-      const dx = x - p.x,
-        dz = z - p.z,
-        d = Math.hypot(dx, dz);
-      heading = Math.atan2(dx, dz);
-      const turn = Math.abs(angle(heading, a.yaw));
-      const velocity = speed * clamp((0.88 - turn) / 0.63, 0, 1) * clamp(d / 0.24, 0.3, 1);
-      const move = Math.min(d, velocity * dt);
-      gait = velocity / speed;
-      a.phase = (a.phase + move / ((0.875 * obj.h) / 1.76)) % 1;
-      if (d > 0.002) {
-        p.x += (move * dx) / d;
-        p.z += (move * dz) / d;
+function advance(a, dt) {
+  const p = a.obj.root.position;
+  const inspecting = selected === a.index;
+  a.local += dt;
+  if (!a.plan) {
+    const [x, z, speed, wait] = a.route[a.stop];
+    const distance = Math.hypot(x - p.x, z - p.z);
+    if (!inspecting) {
+      if (a.wait > 0) {
+        a.wait -= dt;
+        return;
       }
-      if (d < 0.012) {
-        a.wait = wait;
+      if (distance < 0.002) {
         a.stop = (a.stop + 1) % a.route.length;
+        a.wait = wait;
+        return;
       }
     }
-    const diff = angle(heading, a.yaw);
-    a.yaw += clamp(diff, -dt * 3.3, dt * 3.3);
-    a.gait = lerp(a.gait, gait, 1 - Math.exp(-12 * dt));
-    a.local += dt;
+    const heading = inspecting ? a.focusHeading : Math.atan2(x - p.x, z - p.z);
+    const change = Math.abs(angle(heading, a.yaw));
+    if (inspecting && change < 0.012) return;
+    // Gentle steering can happen within walking steps. Larger changes
+    // need a planted step turn before setting off in the new direction.
+    const turn = inspecting || change > 0.38;
+    a.plan = plan(p, a.yaw, heading, a.obj.h, turn ? 0 : distance, speed, a.firstFoot);
   }
+  const m = a.plan;
+  // On selection, finish the current footfall and close the trailing
+  // foot before turning to the camera. Never reset an airborne foot.
+  if (inspecting && !m.turning) m.n = Math.min(m.n, Math.floor(m.u) + 1);
+  a.motion = advancePlan(m, dt);
+  a.yaw = a.motion.yaw;
+  p.set(a.motion.x, 0, a.motion.z);
+  if (m.u >= m.n + 1) {
+    a.firstFoot = m.n % 2 ? m.first : -m.first;
+    a.plan = null;
+  }
+}
+function walk(a, dt) {
+  const obj = a.obj;
+  if (!paused) advance(a, dt);
   obj.root.rotation.y = a.yaw;
   animateVoice(a, a.talk, dt);
   if (a.talk.lengthSq() < 1e-8) a.talk.set(0, 0, 0);
-  obj.move(a.local, a.phase, a.gait, a.talk, dt, reduced);
+  obj.move(a.local, a.motion, a.talk, dt, reduced);
 }
 let stillKey;
 function frame(ms) {
