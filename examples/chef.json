@@ -1,0 +1,5 @@
+{
+  "actor": "TrialChef",
+  "body": {"base": "Leif", "height_cm": 182, "shoulders": 0.42, "waist": 0.57, "hips": 0.25},
+  "wardrobe": {"knit": "#395766", "chino": "#30323b"}
+}

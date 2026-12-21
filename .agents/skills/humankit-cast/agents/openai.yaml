@@ -1,0 +1,4 @@
+interface:
+  display_name: "HumanKit Casting"
+  short_description: "Build a clothed full-body Blender character from FaceKit"
+  default_prompt: "Use $humankit-cast to create a full-body character with an editable FaceKit head and BodyKit body, then show the verified Blender renders."

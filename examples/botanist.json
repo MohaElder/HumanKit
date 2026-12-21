@@ -1,0 +1,6 @@
+{
+  "actor": "TrialGarden",
+  "body": {"base": "Mira", "height_cm": 169, "shoulders": -0.1, "waist": 0.05, "hips": 0.18},
+  "surface": {"Grain": 1.05, "Freckles": 0.74, "Vellus": 0.65},
+  "wardrobe": {"knit": "#315748", "chino": "#453d3b"}
+}

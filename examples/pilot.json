@@ -1,0 +1,6 @@
+{
+  "actor": "HumanKitPilot",
+  "body": {"base": "Leif", "height_cm": 176, "shoulders": 0.05, "waist": -0.2, "hips": -0.12},
+  "surface": {"Grain": 1.2, "Freckles": 1.05, "Hand relief": 1.2},
+  "wardrobe": {"knit": "#713f31", "chino": "#45453c"}
+}

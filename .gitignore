@@ -1,0 +1,16 @@
+*
+!/.gitignore
+!/README.md
+!/tools/
+!/tools/*.py
+!/tests/
+!/tests/*.py
+!/examples/
+!/examples/*.json
+!/.agents/
+!/.agents/skills/
+!/.agents/skills/humankit-cast/
+!/.agents/skills/humankit-cast/SKILL.md
+!/.agents/skills/humankit-cast/agents/
+!/.agents/skills/humankit-cast/agents/openai.yaml
+!/person.py

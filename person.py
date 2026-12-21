@@ -1,0 +1,336 @@
+"""One local command to cast a full, clothed character from a current FaceKit head."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import struct
+import subprocess
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOOLS = HERE / "tools"
+BLENDER = os.getenv("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
+FACE = Path(os.getenv("FACEKIT_ROOT", HERE.parent)).expanduser().resolve()
+BODY = (
+    Path(os.getenv("BODYKIT_ROOT", FACE.parent.parent / "2026-12-19/he"))
+    .expanduser()
+    .resolve()
+)
+N = FACE / "outputs/FaceKit/gnm-cast"
+GALLERY = BODY / "outputs/body38/Gallery-V38.blend"
+P = BODY / "work/flow6/PalmLab"
+M = BODY / "work/body35"
+PY = os.getenv("HUMANKIT_PYTHON", "/opt/homebrew/anaconda3/bin/python")
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def require(value, why):
+    if not value:
+        raise ValueError(why)
+
+
+def number(v, lo, hi):
+    return type(v) in (float, int) and lo <= v <= hi
+
+
+def parse(d):
+    require(
+        isinstance(d, dict)
+        and set(d) <= {"actor", "body", "wardrobe", "skin_linear", "surface"},
+        "Unexpected field",
+    )
+    require(
+        isinstance(d.get("actor"), str)
+        and re.fullmatch("[A-Za-z][A-Za-z0-9_]{0,36}", d["actor"]),
+        "Invalid FaceKit ID",
+    )
+    b = d.get("body")
+    require(
+        isinstance(b, dict)
+        and set(b) <= {"base", "height_cm", "identity", "shoulders", "waist", "hips"},
+        "Invalid body",
+    )
+    require(b.get("base") in ("Leif", "Mira"), "Specify a BodyKit base of Leif or Mira")
+    require(
+        number(b.get("height_cm"), 145, 205),
+        "Specify an adult MHR target height of 145–205 cm",
+    )
+    for k in ["shoulders", "waist", "hips"]:
+        require(number(b.setdefault(k, 0.0), -1.0, 1.0), k)
+    if "identity" in b:
+        v = b["identity"]
+        require(
+            isinstance(v, list) and len(v) == 45 and all(number(x, -3, 3) for x in v),
+            "Expected 45 MHR coefficients",
+        )
+    w = d.setdefault("wardrobe", {})
+    require(
+        isinstance(w, dict) and set(w) <= {"knit", "chino"},
+        "Only fitted knit and chino are supported",
+    )
+    for k, color in [("knit", "#435960"), ("chino", "#323238")]:
+        v = w.setdefault(k, color)
+        require(
+            isinstance(v, str) and re.fullmatch("#[0-9a-fA-F]{6}", v),
+            k + " must be #RRGGBB",
+        )
+    if "skin_linear" in d:
+        v = d["skin_linear"]
+        require(
+            isinstance(v, list)
+            and len(v) == 3
+            and all(number(x, 0.005, 0.95) for x in v),
+            "Invalid linear skin RGB",
+        )
+    params = d.setdefault("surface", {})
+    limits = {
+        "Grain": (0, 1.6),
+        "Freckles": (0, 1.6),
+        "Warmth": (0, 1.6),
+        "Scatter": (0, 1),
+        "Vellus": (0, 1.55),
+        "Nails": (0, 1),
+        "Roughness": (0.32, 0.7),
+        "Hand relief": (0, 1.7),
+        "Foot relief": (0, 1.7),
+    }
+    require(
+        isinstance(params, dict)
+        and all(k in limits and number(x, *limits[k]) for k, x in params.items()),
+        "Invalid Gallery surface controls",
+    )
+    return d
+
+
+def verified(actor):
+    f = N / "review" / actor / "hair-v3"
+    path = f / "Head.blend"
+    v = read(f / "validated.json")
+    require(
+        v["actor"] == actor
+        and v["version"] == "hair-v3"
+        and v["output"] == digest(path),
+        "Invalid head or checksum",
+    )
+    require(
+        set(v["actions"]) == set("blink happy sad surprise concern wink".split()),
+        "Missing actions",
+    )
+    return path, v
+
+
+def references(folder):
+    """Catch common input mistakes before FaceKit reserves a fresh actor ID."""
+    require((folder / "brief.txt").read_text().strip(), "Missing character brief")
+    sheet = folder / "sheet.png"
+    files = [
+        folder / (name + ".png")
+        for name in ("front", "profile", "oblique", "smile", "opposite")
+    ]
+    if sheet.exists():
+        require(
+            not any(p.exists() for p in files), "Choose a sheet or individual views"
+        )
+        files = [sheet]
+    else:
+        files = files[:2] + [p for p in files[2:] if p.exists()]
+    for path in files:
+        with path.open("rb") as f:
+            header = f.read(24)
+        require(
+            len(header) == 24
+            and header[:8] == b"\x89PNG\r\n\x1a\n"
+            and header[12:16] == b"IHDR",
+            f"Expected PNG at {path}",
+        )
+        width, height = struct.unpack(">II", header[16:])
+        require(
+            width > 0 and width == height and (path != sheet or width % 2 == 0),
+            f"Check image dimensions at {path}",
+        )
+    return files
+
+
+def preflight(spec, refs):
+    paths = [
+        GALLERY,
+        P / "MHR-LICENSE.txt",
+        *(
+            P / (name + ".py")
+            for name in (
+                "rig",
+                "fit",
+                "dress",
+                "mesh",
+                "nodes",
+                "surface_in",
+                "wardrobe",
+            )
+        ),
+        P / "db" / spec["body"]["base"] / "Mira.json",
+        M / "lod0.npz",
+        M / "rig.npz",
+        Path(PY),
+        Path(BLENDER),
+    ]
+    if refs:
+        paths.extend(
+            [
+                N / "actor.sh",
+                FACE / "work/profile-form/runtime/bin/python",
+                FACE / "work/env/bin/python",
+            ]
+        )
+    missing = [str(p) for p in paths if not p.is_file()]
+    require(not missing, "Missing local dependencies\n" + "\n".join(missing))
+    if refs:
+        actor = spec["actor"]
+        for parent in ("new", "review", "review/references", "orbit/data", "lab"):
+            require(
+                not (N / parent / actor).exists(),
+                f"Choose an unused FaceKit ID for --refs. Found {actor}",
+            )
+        references(refs)
+        return None
+    return verified(spec["actor"])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument("spec", type=Path)
+    p.add_argument("--out", type=Path, help="Unused output directory for this build")
+    p.add_argument(
+        "--check-inputs",
+        action="store_true",
+        help="Inspect local files and input structure, then exit without creating a take",
+    )
+    p.add_argument(
+        "--refs",
+        type=Path,
+        help="Build a fresh FaceKit head first from this approved reference folder",
+    )
+    p.add_argument("--quality", default="studio", choices=["proof", "studio"])
+    args = p.parse_args()
+    if not args.check_inputs and not args.out:
+        p.error("provide --out for a build")
+    spec = parse(read(args.spec))
+    actor = spec["actor"]
+    source = preflight(spec, args.refs)
+    if args.check_inputs:
+        print("Ready", actor, "from", args.refs or source[0])
+        return
+    dest = args.out.resolve()
+    dest.mkdir(parents=True, exist_ok=False)
+    state = dict(status="running", seconds={})
+
+    def save():
+        (dest / "status.json").write_text(json.dumps(state, indent=2))
+
+    def run(stage, *cmd, cwd=dest):
+        state["stage"] = stage
+        save()
+        print(stage, flush=True)
+        t = time.monotonic()
+        log = dest / (stage + ".log")
+        with log.open("w") as f:
+            r = subprocess.run(
+                list(map(str, cmd)),
+                cwd=cwd,
+                stdout=f,
+                stderr=subprocess.STDOUT,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+        state["seconds"][stage] = round(time.monotonic() - t, 2)
+        if r.returncode:
+            raise RuntimeError(
+                str(log) + "\n" + log.read_text(errors="replace")[-1750:]
+            )
+
+    def blend(stage, file):
+        run(
+            stage,
+            BLENDER,
+            "-b",
+            "--factory-startup",
+            "--disable-autoexec",
+            file,
+            "-t",
+            "8",
+            "--python-exit-code",
+            "1",
+            "-P",
+            TOOLS / (stage + ".py"),
+        )
+
+    try:
+        if args.refs:
+            run(
+                "cast",
+                "zsh",
+                N / "actor.sh",
+                actor,
+                args.refs.resolve(),
+                "--hair-kit",
+                cwd=FACE,
+            )
+        head, validation = source or verified(actor)
+        job = dict(
+            **spec,
+            head=str(head),
+            sha256=validation["output"],
+            curves=validation["curves"],
+            quality=args.quality,
+            palmlab=str(P),
+            mhr=str(M),
+        )
+        (dest / "job.json").write_text(json.dumps(job, indent=2))
+        if args.refs:
+            inputs = references(args.refs) + [args.refs / "brief.txt"]
+            (dest / "references.json").write_text(
+                json.dumps({p.name: digest(p) for p in inputs}, indent=2)
+            )
+        blend("extract", head)
+        blend("gallery", GALLERY)
+        run("body", PY, "-B", TOOLS / "form.py")
+        run("bridge", PY, "-B", P / "fit.py")
+        run("layers", PY, "-B", P / "dress.py")
+        blend("assemble", head)
+        scene = dest / "Person.blend"
+        blend("check", scene)
+        require(read(dest / "checks.json")["passed"], "Check failed")
+        blend("studio", scene)
+        shots = [
+            "front",
+            "portrait",
+            "side",
+            "back",
+            "collar",
+            "nape",
+            "three-quarter",
+            "hand",
+            "feet",
+        ]
+        state["views"] = {s: digest(dest / "views" / (s + ".png")) for s in shots}
+        require(digest(head) == job["sha256"], "Input changed")
+        state.update(status="verified", stage="complete", scene_sha256=digest(scene))
+        print(scene, flush=True)
+    except Exception:
+        state["status"] = "failed"
+        raise
+    finally:
+        save()
+
+
+if __name__ == "__main__":
+    main()
