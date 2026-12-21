@@ -109,22 +109,24 @@ if(selected)show(selected.dataset.view);
 </script></html>"""
 
 
+def write_review(takes, output):
+    if output.suffix.lower() != ".html":
+        raise ValueError("Expected an HTML output file")
+    cards = "\n".join(card(folder, output, i) for i, folder in enumerate(takes, 1))
+    tabs = "".join(
+        f'<button data-view="{k}" aria-pressed="{str(k == "portrait").lower()}">{v}</button>'
+        for k, v in VIEWS.items()
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(PAGE.replace("__TABS__", tabs).replace("__CARDS__", cards))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("takes", nargs="+", type=Path)
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
-    if args.out.suffix.lower() != ".html":
-        p.error("--out expects an HTML file")
-    cards = "\n".join(
-        card(folder, args.out, i) for i, folder in enumerate(args.takes, 1)
-    )
-    tabs = "".join(
-        f'<button data-view="{k}" aria-pressed="{str(k == "portrait").lower()}">{v}</button>'
-        for k, v in VIEWS.items()
-    )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(PAGE.replace("__TABS__", tabs).replace("__CARDS__", cards))
+    write_review(args.takes, args.out)
     print(args.out.resolve())
 
 

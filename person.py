@@ -5,25 +5,53 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
+import sys
 import time
 from pathlib import Path
 
+from tools.review import VIEWS, write_review
+
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE / "tools"
-BLENDER = os.getenv("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
-FACE = Path(os.getenv("FACEKIT_ROOT", HERE.parent)).expanduser().resolve()
-BODY = (
-    Path(os.getenv("BODYKIT_ROOT", FACE.parent.parent / "2026-12-19/he"))
-    .expanduser()
-    .resolve()
+
+
+def locate(key, marker, *roots):
+    if os.getenv(key):
+        return Path(os.environ[key]).expanduser().resolve()
+    return next((r.resolve() for r in roots if (r / marker).is_file()), roots[0])
+
+
+def executable(key, default, fallback):
+    name = os.path.expanduser(
+        os.getenv(key) or (default if Path(default).is_file() else fallback)
+    )
+    return shutil.which(name) or name
+
+
+BLENDER = executable(
+    "BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender", "blender"
+)
+FACE = locate(
+    "FACEKIT_ROOT",
+    "outputs/FaceKit/gnm-cast/actor.sh",
+    HERE.parent / "FaceKit",
+    HERE.parent,
+)
+BODY = locate(
+    "BODYKIT_ROOT",
+    "outputs/body38/Gallery-V38.blend",
+    HERE.parent / "BodyKit",
+    FACE.parent / "BodyKit",
+    FACE.parent.parent / "2026-12-19/he",
 )
 N = FACE / "outputs/FaceKit/gnm-cast"
 GALLERY = BODY / "outputs/body38/Gallery-V38.blend"
 P = BODY / "work/flow6/PalmLab"
 M = BODY / "work/body35"
-PY = os.getenv("HUMANKIT_PYTHON", "/opt/homebrew/anaconda3/bin/python")
+PY = executable("HUMANKIT_PYTHON", "/opt/homebrew/anaconda3/bin/python", sys.executable)
 
 
 def read(path):
@@ -162,8 +190,8 @@ def references(folder):
     return files
 
 
-def preflight(spec, refs):
-    paths = [
+def dependencies(base, fresh):
+    body = [
         GALLERY,
         P / "MHR-LICENSE.txt",
         *(
@@ -178,22 +206,95 @@ def preflight(spec, refs):
                 "wardrobe",
             )
         ),
-        P / "db" / spec["body"]["base"] / "Mira.json",
+        P / "db" / base / "Mira.json",
         M / "lod0.npz",
         M / "rig.npz",
-        Path(PY),
-        Path(BLENDER),
+        M / "kit/source/mhr/__init__.py",
     ]
-    if refs:
-        paths.extend(
-            [
-                N / "actor.sh",
-                FACE / "work/profile-form/runtime/bin/python",
-                FACE / "work/env/bin/python",
-            ]
-        )
-    missing = [str(p) for p in paths if not p.is_file()]
-    require(not missing, "Missing local dependencies\n" + "\n".join(missing))
+    groups = {
+        "BODYKIT_ROOT": body,
+        "HUMANKIT_PYTHON": [Path(PY)],
+        "BLENDER": [Path(BLENDER)],
+    }
+    if fresh:
+        groups["FACEKIT_ROOT"] = [
+            N / "actor.sh",
+            N / "actor.py",
+            N / "material/build.py",
+            N / "orbit/build.sh",
+            N / "hair/build.py",
+            N.parent / "paired-shape/joint.py",
+            N.parent / "profile-form/observe.py",
+            N.parent / "gulf/window/Window.blend",
+            FACE / "work/gnm-cast/model.tflite",
+            FACE / "work/profile-form/model.tflite",
+            FACE / "work/profile-form/gnm_head.npz",
+            FACE / "work/profile-form/runtime/bin/python",
+            FACE / "work/env/bin/python",
+        ]
+    return groups
+
+
+def missing_files(base, fresh):
+    missing = {}
+    for key, files in dependencies(base, fresh).items():
+        for file in files:
+            mode = (
+                os.X_OK
+                if key in ("BLENDER", "HUMANKIT_PYTHON") or file.name == "python"
+                else os.R_OK
+            )
+            if not file.is_file() or not os.access(file, mode):
+                missing.setdefault(key, []).append(str(file))
+    if fresh and not shutil.which("zsh"):
+        missing["PATH"] = ["zsh"]
+    return missing
+
+
+def doctor(base, actor=None):
+    """Check the requested lane without reserving a name or running Blender."""
+    missing = missing_files(base, actor is None)
+    if "HUMANKIT_PYTHON" not in missing:
+        try:
+            probe = subprocess.run(
+                [
+                    PY,
+                    "-B",
+                    "-c",
+                    "from importlib.util import find_spec; print(' '.join(k for k in ('torch','numpy','scipy') if not find_spec(k)))",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=15,
+            )
+            if probe.stdout.strip():
+                missing["HUMANKIT_PYTHON"] = probe.stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            missing["HUMANKIT_PYTHON"] = ["Cannot run " + PY]
+    if actor is not None:
+        parse({"actor": actor, "body": {"base": base, "height_cm": 175}})
+        try:
+            verified(actor)
+        except (OSError, ValueError, KeyError, TypeError) as err:
+            missing["FACEKIT_ROOT"] = [str(err)]
+    return {
+        "ready": not missing,
+        "mode": "refit" if actor else "create",
+        "base": base,
+        "paths": {
+            "FACEKIT_ROOT": str(FACE),
+            "BODYKIT_ROOT": str(BODY),
+            "HUMANKIT_PYTHON": PY,
+            "BLENDER": BLENDER,
+        },
+        "missing": missing,
+    }
+
+
+def preflight(spec, refs):
+    missing = missing_files(spec["body"]["base"], bool(refs))
+    require(not missing, "Missing local dependencies\n" + json.dumps(missing, indent=2))
     if refs:
         actor = spec["actor"]
         for parent in ("new", "review", "review/references", "orbit/data", "lab"):
@@ -208,7 +309,18 @@ def preflight(spec, refs):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument("spec", type=Path)
+    p.add_argument("spec", type=Path, nargs="?")
+    p.add_argument(
+        "--doctor",
+        action="store_true",
+        help="Report local prerequisites as JSON. No model or input folder required",
+    )
+    p.add_argument("--actor", help="Check an existing FaceKit ID with --doctor")
+    p.add_argument(
+        "--base",
+        choices=["Leif", "Mira"],
+        help="Check a BodyKit base with --doctor (default Leif)",
+    )
     p.add_argument("--out", type=Path, help="Unused output directory for this build")
     p.add_argument(
         "--check-inputs",
@@ -222,6 +334,16 @@ def main():
     )
     p.add_argument("--quality", default="studio", choices=["proof", "studio"])
     args = p.parse_args()
+    if args.doctor:
+        if args.spec or args.refs or args.out or args.check_inputs:
+            p.error("--doctor only needs an optional --base and --actor")
+        report = doctor(args.base or "Leif", args.actor)
+        print(json.dumps(report, indent=2))
+        if not report["ready"]:
+            raise SystemExit(2)
+        return
+    if not args.spec or args.actor is not None or args.base:
+        p.error("provide a spec for a build. --actor and --base are for --doctor")
     if not args.check_inputs and not args.out:
         p.error("provide --out for a build")
     spec = parse(read(args.spec))
@@ -310,20 +432,13 @@ def main():
         blend("check", scene)
         require(read(dest / "checks.json")["passed"], "Check failed")
         blend("studio", scene)
-        shots = [
-            "front",
-            "portrait",
-            "side",
-            "back",
-            "collar",
-            "nape",
-            "three-quarter",
-            "hand",
-            "feet",
-        ]
-        state["views"] = {s: digest(dest / "views" / (s + ".png")) for s in shots}
+        state["views"] = {s: digest(dest / "views" / (s + ".png")) for s in VIEWS}
         require(digest(head) == job["sha256"], "Input changed")
-        state.update(status="verified", stage="complete", scene_sha256=digest(scene))
+        state.update(status="verified", stage="review", scene_sha256=digest(scene))
+        save()
+        write_review([dest], dest / "review.html")
+        state.update(stage="complete")
+        print(dest / "review.html", flush=True)
         print(scene, flush=True)
     except Exception:
         state["status"] = "failed"

@@ -1,6 +1,10 @@
 *
 !/.gitignore
 !/README.md
+!/AGENTS.md
+!/start.html
+!/docs/
+!/docs/*.md
 !/tools/
 !/tools/*.py
 !/tests/
