@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 try:
     import numpy as np
     from PIL import Image
-    from playground.pack import EXPRESSIONS, encode
+    from playground.pack import EXPRESSIONS, encode, pack_portraits
     from playground.visibility import depth_test, directions, groom_color
 except ModuleNotFoundError as error:
     if error.name not in {"numpy", "numba", "scipy", "PIL"}:
@@ -21,6 +21,21 @@ except ModuleNotFoundError as error:
 
 @unittest.skipUnless(np is not None, "Use the Playground packing environment")
 class PlaygroundTests(unittest.TestCase):
+    def test_reference_pack_rejects_missing_views_before_encoding(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            Image.new("RGB", (2048, 2048)).save(path / "blender-0.png")
+            with self.assertRaisesRegex(FileNotFoundError, "blender-45"):
+                pack_portraits(path, path)
+            self.assertFalse(list(path.glob("*.webp")))
+
+    def test_reference_pack_rejects_thumbnail_as_source(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            Image.new("RGB", (440, 440)).save(path / "blender-0.png")
+            with self.assertRaisesRegex(ValueError, "2048"):
+                pack_portraits(path, path)
+
     def test_silhouette_rejects_hidden_point(self):
         points = np.array(
             [[0, 0, 0.1], [6, 0, 0.1], [0, 6, 0.1], [2, 2, 0.091], [2, 2, 0.10]], "f"

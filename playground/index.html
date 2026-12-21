@@ -40,6 +40,66 @@
           </button>
         </nav>
       </header>
+      <button id="reference" class="glass" aria-haspopup="dialog" aria-controls="inspector" hidden>
+        <img alt="" width="176" height="176" />
+        <span
+          >Blender render
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8.5 4H4v4.5M15.5 4H20v4.5M20 15.5V20h-4.5M4 15.5V20h4.5" />
+          </svg>
+        </span>
+      </button>
+      <dialog id="inspector" aria-labelledby="renderTitle">
+        <div class="renderHead">
+          <h2 id="renderTitle"><strong></strong> <span>Blender render</span></h2>
+          <button id="dismiss" aria-label="Close Blender render" autofocus>
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div id="photo">
+          <img id="cycles" draggable="false" alt="" />
+          <div id="reveal" hidden>
+            <canvas aria-label="WebGL model in the same pose"></canvas>
+          </div>
+          <div id="division" hidden>
+            <span class="renderTag">WebGL</span><span class="renderTag">Blender</span>
+            <div
+              class="divider"
+              role="slider"
+              tabindex="0"
+              aria-label="WebGL portion of image"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="50"
+            >
+              <svg viewBox="0 0 28 28"><path d="M11 9v10M17 9v10" /></svg>
+            </div>
+          </div>
+          <span id="renderStatus" role="status" hidden></span>
+          <button id="magnify" aria-label="Zoom in" title="Zoom in" aria-pressed="false">
+            <svg viewBox="0 0 24 24">
+              <circle cx="10" cy="10" r="6.8" />
+              <path d="m15 15 6 6M7 10h6" />
+              <path class="plus" d="M10 7v6" />
+            </svg>
+          </button>
+        </div>
+        <div class="renderTools">
+          <div role="group" aria-label="Camera angle">
+            <button data-view="0">Front</button>
+            <button data-view="45">45°</button>
+            <button data-view="90">Profile</button>
+          </div>
+          <button id="compare" aria-pressed="false" title="Compare with the neutral WebGL model">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2v20M9 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M15 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4"
+              />
+            </svg>
+            Compare
+          </button>
+        </div>
+      </dialog>
       <div id="loading" role="status">
         <div class="loader"></div>
         <span>Loading characters…</span>

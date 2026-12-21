@@ -9,6 +9,7 @@ import struct
 import subprocess
 
 import numpy as np
+from PIL import Image
 from scipy.spatial import cKDTree
 
 if __package__:
@@ -142,6 +143,33 @@ def encode(file, arrays, tri, strands, colors):
     file.write_bytes(gzip.compress(stream, compresslevel=5, mtime=0))
 
 
+def pack_portraits(source, dest):
+    """Keep full Cycles stills separate from the textures used by the mesh."""
+    images = [source / f"blender-{yaw}.png" for yaw in (0, 45, 90)]
+    for path in images:
+        with Image.open(path) as image:
+            if image.size != (2048, 2048):
+                raise ValueError(f"Expected a 2048 px square portrait at {path}")
+            image.verify()
+    for path in images:
+        for suffix, quality in (("", 96), ("-preview", 91)):
+            scale = ["-resize", "440", "0"] if suffix else []
+            subprocess.run(
+                [
+                    "cwebp",
+                    "-quiet",
+                    "-sharp_yuv",
+                    "-q",
+                    str(quality),
+                    *scale,
+                    str(path),
+                    "-o",
+                    str(dest / (path.stem + suffix + ".webp")),
+                ],
+                check=True,
+            )
+
+
 def pack(source, dest):
     dest.mkdir(exist_ok=True, parents=True)
     src = json.loads((source / "info.json").read_text())
@@ -166,6 +194,8 @@ def pack(source, dest):
             colors[part, ::step],
         )
     (dest / "rig.json").write_text(json.dumps(info, separators=(",", ":")))
+    if any(source.glob("blender-*.png")):
+        pack_portraits(source, dest)
     for view in (*RING, "crown", "a", "b", "blink", "vowel", *MOODS, "icon"):
         file = source / (("front" if view == "icon" else view) + ".png")
 

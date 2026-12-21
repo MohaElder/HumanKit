@@ -4,7 +4,7 @@ Turn a character description or a set of portraits into an editable, clothed Ble
 
 **[Open the HumanKit Playground](https://humankit-playground.silky-rook-5783.chatgpt.site)** · Private GPT Site
 
-Pick a face for a detailed portrait. Use **Emotion** to change one expression or select **All** to direct the cast together. Drag to orbit, scroll or pinch to zoom, then press **Speak** or write your own line. [Controls and local build](docs/playground.md)
+Pick a face and open **Blender render** for a 2K portrait. Choose **Compare** to slide between Cycles and WebGL at the same angle. In the live view, use **Emotion** and **Speak** to direct a character. Drag to orbit, scroll or pinch to zoom, and select **All** to return to the cast. [Controls and local build](docs/playground.md)
 
 ## Start with one message
 

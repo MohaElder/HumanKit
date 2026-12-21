@@ -2,6 +2,8 @@
 
 Select Elias, Maya or Kai to bring a face into view. In the group, drag to orbit, scroll or pinch to zoom, and use the pause control to freeze the walk. Shift-drag moves the camera target vertically. The number keys 1–3 select a person and 0 returns to everyone.
 
+**Blender render** opens the selected person's neutral Cycles portrait. Choose **Front**, **45°** or **Profile**. Tap the image to zoom, drag to pan and use the wheel or pinch for finer control. **Compare** shows a matching neutral WebGL frame on the left and the Blender still on the right. Drag the divider or focus it and use the arrow keys. Escape returns to the live model with the same orbit and emotion. Opening the viewer stops speech.
+
 **Emotion** opens a row of faces. On phones, tap the face icon beside **Speak**. Choose Neutral, Happy, Sad, Surprised, Concerned or Wink. Changes apply to the selected person. Return to **All** to see the cast together with their individual choices intact. Choosing an emotion in this view applies it to everyone. **All → Emotion → Neutral** clears the cast. Choices last until you reload.
 
 **Speak** plays one of two English lines per person. The menu beside it opens a text field. Custom lines use a local English browser voice when available and show a caption even without one. The site does not use a microphone, chat model or remote speech API.
@@ -11,6 +13,8 @@ Select Elias, Maya or Kai to bring a face into view. In the group, drag to orbit
 The [exporter](../playground/export.py) opens the finished scenes in Blender. It evaluates the five expression actions on the welded face, samples blink and speech shapes and captures the resting head from eight directions plus the crown. With a throat-enabled build, two intermediate fields animate an occasional swallow. This motion is independent of speech.
 
 [Camera weighting](../playground/visibility.py) checks projected depth against the full head before blending captures, so hidden surfaces cannot borrow the colour of the nearest cheek or nose. Each expression also has a frontal capture for changes around the eyes and lips. The shader bounds the mouth shadow around the incisor arch in all three dimensions. When changing this mask, check the rear hairline in addition to the open mouth.
+
+The [reference renderer](../playground/portraits.py) reopens the original verified scene, keeps its full groom, lights and materials, and renders 2048 × 2048 PNGs with a 90 mm perspective lens. [Compare](../playground/reference.js) temporarily uses that camera and rest pose on the browser mesh. The viewer loads a small preview on selection and the full WebP on demand. It follows the three available camera angles on the rendered side. The other side uses the front preview to avoid mirroring facial details.
 
 [Packing](../playground/pack.py) produces a walking mesh and a separate portrait for each person. Selecting a person loads their full facial geometry, high-resolution plates, thicker collar and about 56,000 individually lit strand curves. The other two stay at walking resolution. The viewer releases the previous portrait when switching actors. Let the portrait load before judging the hair. Use a profile and a three-quarter view as well as the front. The [WebGL renderer](../playground/actor.js) uses those shapes and the existing joint positions. It plants each foot with a two-bone leg solve. The walk runs in the browser and does not modify the source scenes.
 
@@ -39,6 +43,8 @@ for actor in pilot botanist chef
 do
   "$BLENDER" -b --factory-startup --disable-autoexec "$TAKES/$actor/Person.blend" \
     --python-exit-code 1 -P "$repo/playground/export.py" -- "$actor"
+  "$BLENDER" -b --factory-startup --disable-autoexec "$TAKES/$actor/Person.blend" \
+    --python-exit-code 1 -P "$repo/playground/portraits.py" -- "$actor" "$actor"
 done
 python3 "$repo/playground/pack.py" --source . --dest dist --three "$THREE" --licenses "$LICENSES"
 python3 "$repo/playground/lines.py" "$VOICES" dist

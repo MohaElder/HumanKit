@@ -1,6 +1,7 @@
 import * as T from "./three.module.min.js";
 import { loadPerson } from "./actor.js";
 import { advancePlan, plan, sample } from "./locomotion.js";
+import { setupReferences } from "./reference.js";
 import { animateVoice, say, speaking, stop } from "./voice.js";
 
 const $ = (q) => document.querySelector(q);
@@ -49,6 +50,7 @@ const angle = (to, from) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 const target = new V(0, innerHeight < 590 ? 0.88 : 0.794, 0);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let renderer,
+  references,
   selected = -1,
   paused = reduced,
   previous = 0,
@@ -144,6 +146,8 @@ function selectDetail() {
     } catch {
       if (k === i && revision === detailRevision)
         notify("Using standard detail. Select again to retry.", 3500);
+    } finally {
+      if (k === selected) references.ready();
     }
   });
 }
@@ -190,6 +194,7 @@ function focus(i) {
   if (i !== selected) stop();
   hover.hidden = true;
   selected = i;
+  references.select(people[i]);
   syncTray();
   selectDetail();
   document.body.classList.toggle("portrait", i >= 0);
@@ -275,6 +280,7 @@ function listen() {
   };
   window.addEventListener("resize", size);
   window.addEventListener("keydown", (e) => {
+    if (references.open) return;
     if (e.key === "Escape") {
       if (!tray.hidden) {
         hideTray();
@@ -476,6 +482,10 @@ let stillKey;
 function frame(ms) {
   const dt = Math.min(0.066, (ms - previous) / 1000);
   previous = ms;
+  if (references.open) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const s = reduced ? 1 : 1 - Math.exp(-8.4 * dt);
   for (const p of people) walk(p, dt);
   const goal = new V(0, innerHeight < 590 ? 0.88 : 0.794, 0);
@@ -488,6 +498,7 @@ function frame(ms) {
   radius = lerp(radius, goalR, s);
   yaw += angle(goalY, yaw) * s;
   tilt = lerp(tilt, goalT, s);
+  if (selected >= 0) references.orbit(angle(yaw, people[selected].yaw));
   camera.position
     .set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt))
     .multiplyScalar(radius)
@@ -530,6 +541,15 @@ async function init() {
   studio();
   const objects = await Promise.all(people.map((a) => loadPerson(a.path)));
   people.forEach((p, i) => setup(p, i, objects[i]));
+  references = setupReferences(
+    renderer,
+    () => {
+      stop();
+      closeForm();
+      hideTray();
+    },
+    () => renderer.render(scene, camera),
+  );
   listen();
   controls();
   $("#loading").hidden = true;
