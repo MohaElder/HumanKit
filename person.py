@@ -92,6 +92,7 @@ def parse(d):
             "base",
             "height_cm",
             "identity",
+            "larynx_mm",
             "shoulders",
             "waist",
             "hips",
@@ -113,6 +114,8 @@ def parse(d):
     for key, limits in HEAD.items():
         if key in b:
             require(number(b[key], *limits), key)
+    if "larynx_mm" in b:
+        require(number(b["larynx_mm"], 0.0, 6.0), "larynx_mm must be 0–6 mm")
     if "identity" in b:
         v = b["identity"]
         require(
@@ -517,7 +520,19 @@ def main():
         scene = dest / "Person.blend"
         blend("check", scene)
         require(read(dest / "checks.json")["passed"], "Check failed")
-        blend("studio", scene)
+        try:
+            blend("studio", scene)
+        except RuntimeError:
+            # Some Metal drivers abort inside kernel compilation before
+            # the first frame. Retry only this specific transient failure.
+            log = dest / "studio.log"
+            if "MetalKernelPipeline" not in log.read_text(errors="ignore") or any(
+                (dest / "views").glob("*.png")
+            ):
+                raise
+            log.rename(dest / "studio-compile.log")
+            state["seconds"]["studio-compile"] = state["seconds"].pop("studio")
+            blend("studio", scene)
         if args.body_refs:
             run("proportions", PY, "-B", TOOLS / "body_eval.py")
             state["proportions"] = read(dest / "body-proportions.json")

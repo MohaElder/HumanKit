@@ -32,6 +32,22 @@ python3 -B person.py "$SPEC" --body-refs "$BODY_REF" --out "$TAKE" --quality stu
 
 For a new character append `--refs "$FACE_REF"` to both commands. Fitting runs before FaceKit reserves the new ID. To try a shape without Blender, the Gallery or a validated head, use `--fit-only` with `--body-refs` and omit `--refs`. That route returns a fitted spec, not a scene. Reuse `fitted.json` as the normal spec without either reference flag for an existing ID. A second fit starts from the supplied controls. Replay the original spec and stored inputs to reproduce the first solve.
 
+## Throat controls
+
+Add `"larynx_mm": 3.0` inside `body` on either build route. This is an artistic setting for the approximate resting relief in millimetres. A full-length image rarely resolves this detail. Leave the field out to keep the previous mesh behavior or set 0 to build the controls with a flat starting shape. The character needs a visible throat above the collar.
+
+On **HumanKit | Controls**, adjust `larynx_mm` from 0 to 6 and `swallow` from 0 at rest to 1 at peak lift. The relief follows the front surface between the fitted jaw seam and shirt. It runs after seam smoothing, with the same skin material. During lift it travels up and slightly forward, carrying some surrounding skin. The effect scales with the prominence.
+
+Select that control object and choose **HumanKit | Swallow** in the Action Editor to play the 42-frame study at 24 fps. It is saved unassigned so the default pose stays neutral. Alternatively animate the swallow slider from 0 to 1 and back. The motion is local to the throat. Time jaw, eyes and breathing separately for a performance.
+
+Check `checks.json` for resting displacement and the five lift tests at maximum prominence. To render close-ups with a directional key and optional motion from a checked take, use Blender and FFmpeg. These commands leave the saved scene unchanged.
+
+```sh
+"$BLENDER" -b --factory-startup --disable-autoexec "$TAKE/Person.blend" --python-exit-code 1 -P tools/throat_study.py -- --out "$TAKE/detail"
+"$BLENDER" -b --factory-startup --disable-autoexec "$TAKE/Person.blend" --python-exit-code 1 -P tools/throat_study.py -- --out "$TAKE/motion" --motion
+ffmpeg -n -framerate 24 -start_number 1 -i "$TAKE/motion/lift-%03d.png" -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart "$TAKE/swallow.mp4"
+```
+
 ## Review
 
 ```sh

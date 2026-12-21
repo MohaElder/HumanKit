@@ -38,6 +38,7 @@ If body proportions matter, include the person's height and full-length photos. 
 | Create from approved views | Use a square four-view sheet or separate frontal and left-profile PNGs. |
 | Match a build or a full-length reference | Fit the clothed silhouette and head mount at the supplied height. Compare the result with the original views and check a held-out back view. |
 | Refit an existing character | Keep its verified head, hair and expression rig. Change height, shoulders, waist, hips, skin detail or garment colors. |
+| Sculpt the Adam’s apple | Set the [throat controls](docs/body-fit.md#throat-controls) and preview a reusable swallow action. |
 | Compare takes | Inspect matching views side by side and open each scene or check report. |
 
 The face has 68 editable shape keys. The Blender body holds a static standing pose. The playground adds procedural walking in the browser. The fitted tee and trousers support color changes. Reconstructing garments from photos remains future work.

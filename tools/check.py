@@ -210,6 +210,87 @@ def limb_contact():
 
 report["contacts"]["ankle_trouser_pairs"] = limb_contact()
 print("Gallery", report["material"], report["contacts"], flush=True)
+
+
+def check_throat():
+    """Exercise the saved drivers on the evaluated, welded surface."""
+    original = float(job["body"]["larynx_mm"])
+    need(
+        abs(rig["larynx_mm"] - original) < 1e-5 and rig["swallow"] == 0,
+        "Wrong throat defaults",
+    )
+
+    def pose(mm, lift):
+        rig["larynx_mm"], rig["swallow"] = float(mm), float(lift)
+        rig.update_tag()
+        bpy.context.view_layer.update()
+        return points(body)
+
+    flat = pose(0, 0)
+    m = evaluated(body)
+    seam_mask = attr(m, "Adapter.selH") > 0
+    triangles = tri(m)
+    garment = bvh(points(shirt), tri(evaluated(shirt)))
+    log = []
+    for lift in (0.0, 0.25, 0.5, 0.75, 1.0):
+        v = pose(6.0, lift)
+        delta = v - flat
+        changed = np.max(np.abs(delta), axis=1) > 1e-6
+        need(not np.any(changed[seam_mask]), "Throat moved seam")
+        need(
+            changed.sum() > 20 and abs(flat[changed, 0]).max() < 0.055,
+            "Throat region invalid",
+        )
+        forward = np.maximum(-delta[:, 1], 0.0)
+        need(0.001 < forward.max() < 0.008, "Throat displacement invalid")
+        local = triangles[changed[triangles].any(1)]
+        need(not bvh(v, local).overlap(garment), "Throat intersects knit")
+        old, new = flat[local], v[local]
+
+        def normals(p):
+            return np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+
+        need(
+            np.all((normals(old) * normals(new)).sum(1) > 0), "Throat triangle flipped"
+        )
+        # A weighted centre is less sensitive to individual rows than argmax.
+        center = float(np.average(v[:, 2], weights=forward**3))
+        log.append(
+            dict(
+                swallow=lift,
+                forward_mm=round(1000 * float(forward.max()), 3),
+                center_mm=round(center * 1000, 3),
+            )
+        )
+    need(
+        all(a["center_mm"] < b["center_mm"] for a, b in zip(log, log[1:])),
+        "Swallow did not rise",
+    )
+    rest = pose(original, 0)
+    need(np.max(abs(rest - base)) < 1.0e-6, "Swallow reset failed")
+    action = bpy.data.actions["HumanKit | Swallow"]
+    track = rig.animation_data_create()
+    need(track.action is None, "Swallow should be unassigned on load")
+    track.action = action
+    track.action_slot = action.slots[0]
+    for frame, expected in [(1, 0.0), (17, 1.0), (42, 0.0)]:
+        sc.frame_set(frame)
+        need(abs(rig["swallow"] - expected) < 1.0e-5, "Invalid swallow action")
+        if frame == 17 and original > 0.1:
+            need(
+                np.max(abs(points(body) - base)) > 0.00001,
+                "Action failed to move throat",
+            )
+    track.action = None
+    sc.frame_set(1)
+    need(np.max(abs(points(body) - base)) < 1.0e-6, "Action did not release throat")
+    return dict(
+        rest_peak_mm=round(float((flat - rest)[:, 1].max()) * 1000, 3), limit_test=log
+    )
+
+
+if "larynx_mm" in job["body"]:
+    report["throat"] = check_throat()
 report["actions"] = {}
 for action in ["blink", "happy", "sad", "wink", "surprise", "concern"]:
     act = bpy.data.actions["FaceKit | " + action]

@@ -45,6 +45,10 @@ python3 -B person.py "$SPEC" --check-inputs &&
 python3 -B person.py "$SPEC" --out "$TAKE" --quality studio
 ```
 
+## Throat detail
+
+When asked for a visible Adam’s apple or a swallow, set `body.larynx_mm` in the local spec. Start with a subtle 2–4 mm, inspect both the front and profile, and disclose when the amount is an artistic choice. Set 0 for an editable flat start. Omitting it preserves the legacy shape and omits the new controls. Keep this value with the fitted proportions when refitting. Follow [throat controls](../../../docs/body-fit.md#throat-controls) to render the three stages, check the action after reopening and deliver the local comparison. The swallow is a separate action on HumanKit | Controls. The six face actions stay on the head keys.
+
 ## Review and deliver
 
 Use `proof` for a faster preview when requested. Track the actual process. On failure inspect `status.json` and the indicated stage log. If FaceKit has already produced a verified head, retry with Refit in a new take. Preserve the previous outputs.

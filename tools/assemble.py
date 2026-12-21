@@ -175,6 +175,10 @@ for layer in ["Knit", "Chino"]:
     rim.width = 0.00092
     rim.segments = 2
     rim.angle_limit = 1.04
+if "larynx_mm" in cfg:
+    from throat import install
+
+    install(body, s.objects[who + " | Knit"], rig, cfg)
 s.frame_set(1)
 gallery.fuzz(body, rig, group, int(job["sha256"][:8], 16))
 s.unit_settings.system = "METRIC"
@@ -196,6 +200,12 @@ Use 36 | Surface for V38 skin, hand, foot and vellus properties. Feet are fitted
 {head.name} is deliberately hidden. The Body geometry nodes sample it, joining the live face to the torso. Keep its render visibility off. Its shape keys accept the six FaceKit actions. The body pose is static.
 The file includes packed reference images. Keep local."""
 )
+if "larynx_mm" in cfg:
+    bpy.data.texts["HumanKit | Read me"].write(
+        "\nOn HumanKit | Controls, larynx_mm sets the resting prominence (0 to 6 mm). "
+        "Keyframe swallow from 0 to 1 and back to 0 for one lift and release. "
+        "Or select HumanKit | Swallow in the Action Editor for this control object (42 frames at 24 fps)."
+    )
 bpy.ops.object.select_all(action="DESELECT")
 rig.select_set(True)
 bpy.context.view_layer.objects.active = rig
