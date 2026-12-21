@@ -5,17 +5,27 @@ const shader = {
   uniform float height;
   uniform mat4 bones[13];
   uniform vec4 pose;
-  attribute float tag;
+  attribute float tag,edge;
   attribute vec3 jaw, roundLip, smile, lid;
-  varying vec4 poseUV;
+  attribute vec3 emotion,rise,peak;
+  attribute vec4 viewA,viewB;
+  uniform float mood;
+  uniform vec2 lift;
+  varying vec4 poseUV,wa,wb;
+  varying vec2 moodUV;
+  varying vec3 sight;
   varying vec3 rest, norm;
-  varying float region;
+  varying float region,trim;
   void main(){
-    region=tag;
-    poseUV=vec4(jaw.xy,lid.xy)/.42;
+    region=tag;trim=edge;
+    poseUV=vec4(jaw.xy,lid.xy)/(5000.*.216);
+    moodUV=emotion.xy/(5000.*.216);
+    wa=viewA;wb=viewB;
     rest=position;
     norm=normal;
-    vec4 p=vec4(position+jaw*pose.x+roundLip*pose.y+smile*pose.z+lid*pose.w,1.);
+    vec3 shift=jaw*pose.x+roundLip*pose.y+smile*pose.z+lid*pose.w;
+    shift+=emotion*mood+rise*lift.x+peak*lift.y;
+    vec4 p=vec4(position+shift/5000.,1.);
     float u=p.y*1.76/height;
     float w=abs(p.x)*1.76/height;
     vec4 torso=bones[0]*p;
@@ -39,53 +49,98 @@ const shader = {
     } else {
       v=mix(torso,bones[1]*p,smoothstep(1.47,1.57,u));
     }
+    sight=(cameraPosition-(modelMatrix*v).xyz)*mat3(modelMatrix*bones[1]);
     gl_Position=projectionMatrix*modelViewMatrix*v;
   }
 `,
   fragmentShader: /* glsl */ `
-  uniform sampler2D frontMap, rightMap, leftMap, backMap, closedMap, vowelMap, bodyA, bodyB;
-  varying vec4 poseUV;
-  uniform vec3 skin, shirt, pants;
+  uniform sampler2D frontMap,rightMap,leftMap,backMap,frMap,flMap,brMap,blMap,crownMap;
+  uniform sampler2D closedMap,vowelMap,bodyA,bodyB,expressionMap;
+  uniform vec3 skin,shirt,pants,center;
+  uniform vec2 bite;
   uniform vec4 pose;
-  uniform float height, eye;
-  varying vec3 rest,norm;
-  varying float region;
+  uniform float height,eye,mood,irisX;
+  varying vec4 poseUV,wa,wb;
+  varying vec2 moodUV;
+  varying vec3 rest,norm,sight;
+  varying float region,trim;
+  vec4 samplePlate(sampler2D sheet, float u, float weight, float y){
+    vec4 ink = texture2D(sheet,.5+vec2(u,y)/.35);
+    return vec4(ink.rgb,1.)*(weight*ink.a);
+  }
+  vec2 faceUV(){return vec2(.5)+vec2(rest.x,rest.y-eye+.035)/.216;}
   vec3 capture(vec3 p){
-    vec2 f=.5+p.xy/.42;
-    vec2 s=.5+vec2(-p.z,p.y)/.42;
-    vec4 a=texture2D(frontMap,f);
-    vec4 b=texture2D(backMap,vec2(1.-f.x,f.y));
-    vec4 c=texture2D(rightMap,s);
-    vec4 d=texture2D(leftMap,vec2(1.-s.x,s.y));
-    vec4 side=p.x>0.?c:d;
-    float eyeBand=1.-smoothstep(.013,.032,abs(rest.y-eye));
-    float blinking=eyeBand*smoothstep(.25,.88,pose.w);
-    a=mix(a,texture2D(closedMap,f+poseUV.zw),blinking);
-    float mouth=(1.-smoothstep(.027,.046,abs(p.x)))*(1.-smoothstep(.016,.027,abs(p.y+.053)));
-    a=mix(a,texture2D(vowelMap,f+poseUV.xy),mouth*smoothstep(.02,.45,pose.x));
-    float z=p.z+.016;
-    float x=abs(p.x);
-    float front=smoothstep(-.012,.055,z-.49*x);
-    float back=smoothstep(.017,.071,-z-.27*x);
-    if(region>8.5 && region<9.5) front=1.;
-    if(region<9.5) front=max(front,(1.-smoothstep(.042,.059,x))*smoothstep(.067,.09,z));
-    vec3 wt=vec3(front,back,max(.0,1.-front-back))*vec3(a.a,b.a,side.a);
-    // Preserve the far ear and hair at a silhouette without pulling in background pixels.
-    vec3 fallback=mix(skin*.84,vec3(.18,.146,.135),smoothstep(.058,.114,p.y));
-    return (a.rgb*wt.x+b.rgb*wt.y+side.rgb*wt.z+fallback*.002)/(dot(wt,vec3(1.))+.002);
+    // The camera weights live on the undeformed skin, so neither a change
+    // in the orbit nor a moving jaw can slide an ear across the cheek.
+    float x=p.x,z=p.z,y=p.y;
+    float a=(x-z)*.70710678, b=(x+z)*.70710678;
+    vec4 sum=samplePlate(frontMap,x,wa.x,y)+samplePlate(frMap,a,wa.y,y)
+      +samplePlate(rightMap,-z,wa.z,y)+samplePlate(brMap,-b,wa.w,y)
+      +samplePlate(backMap,-x,wb.x,y)+samplePlate(blMap,-a,wb.y,y)
+      +samplePlate(leftMap,z,wb.z,y)+samplePlate(flMap,b,wb.w,y);
+    vec4 top=texture2D(crownMap,.5+vec2(x,-z)/.35);
+    float crown=smoothstep(.051,.104,y)*smoothstep(.31,.87,norm.y);
+    vec3 col=sum.rgb/max(sum.a,.0001);
+    // Fall back only in deep folds without a clear line of sight.
+    vec4 fallback=texture2D(frontMap,.5+p.xy/.35);
+    vec3 shade=mix(skin*.77,fallback.rgb,fallback.a*smoothstep(.028,.07,z));
+    col=mix(shade,col,smoothstep(.002,.1,sum.a));
+    col=mix(col,top.rgb,crown*top.a);
+    float dy=rest.y-eye;
+    float mask=(1.-smoothstep(.047,.072,abs(x)))*smoothstep(.035,.065,z);
+    float lips=(1.-smoothstep(.027,.045,abs(x)))*(1.-smoothstep(.012,.029,abs(rest.y-bite.x)));
+    float eyes=(1.-smoothstep(.012,.024,abs(dy)))*smoothstep(.005,.018,abs(x));
+    vec2 uv=faceUV();
+    vec4 expression=texture2D(expressionMap,uv+moodUV);
+    float face=mask*(1.-smoothstep(.077,.101,abs(dy+.035)));
+    // Keep the occlusion-tested cheek and nostril colour on grazing facets.
+    float frontal=max(smoothstep(.01,.34,wa.x),max(eyes,lips));
+    col=mix(col,expression.rgb,face*frontal*expression.a*mood);
+    col=mix(col,texture2D(closedMap,uv+poseUV.zw).rgb,eyes*mask*smoothstep(.28,.87,pose.w));
+    col=mix(col,texture2D(vowelMap,uv+poseUV.xy).rgb,mask*lips*smoothstep(.045,.60,pose.x));
+    // The cheek wall is continuous with the lips. Inside the dental arch,
+    // the face cameras see only closed lips. Suppress skin projected into it.
+    vec2 oral=vec2(x/.034,(rest.y-bite.x)/.024);
+    float arch=rest.z-bite.y+16.*x*x;
+    float wall=(1.-smoothstep(.95,1.22,length(oral)))*(1.-smoothstep(-.005,.0015,arch));
+    col=mix(col,vec3(.114,.027,.033)*(.75+.2*norm.z),wall);
+    vec3 n=normalize(norm);
+    vec3 V=normalize(sight);
+    float rim=pow(1.-clamp(dot(n,V),0.,1.),3.);
+    float spec=pow(max(0.,dot(n,normalize(V+vec3(-.5,.71,.72)))),36.);
+    if(region>8.5) {
+      // Use the visible sclera in the side view. At the limbus a flat
+      // frontal projection otherwise carries eyelid shadows onto the globe.
+      vec2 sideUV=.5+vec2(-sign(x)*z,y)/.35;
+      vec4 sideEye=x>0.?texture2D(rightMap,sideUV):texture2D(leftMap,sideUV);
+      float grazing=smoothstep(.72,.965,abs(V.x))*(1.-mood)*(1.-pose.w);
+      col=mix(col,sideEye.rgb,grazing*sideEye.a);
+      vec2 iris=vec2(x-sign(x)*irisX,dy)/.014;
+      vec3 cornea=normalize(vec3(iris,sqrt(max(.01,1.-dot(iris,iris)))));
+      vec3 reflected=reflect(-V,cornea);
+      float key=dot(reflected,normalize(vec3(-.47,.69,.85)));
+      float fill=dot(reflected,normalize(vec3(.71,.51,.87)));
+      col+=vec3(.56,.60,.64)*(smoothstep(.984,.999,key)+.29*smoothstep(.989,.999,fill))*(1.-pose.w);
+    }
+    return col + (rim*.014+spec*.020)*smoothstep(-.11,-.04,y);
   }
   void main(){
-    vec3 p=rest-vec3(0.,height-.13,.02);
+    vec3 p=rest-center;
     vec3 n=normalize(norm);
     vec3 color;
     if(region>1.5 && region<8.5){
-      float k=clamp((rest.z-.107)/.04,.0,1.);
-      color=region>3.5?vec3(.72,.626,.55)*(.2+k*.62):vec3(.235,.061,.055)*(.31+k*.52);
-      vec3 intra=texture2D(vowelMap,.5+p.xy/.42+poseUV.xy).rgb;
-      color=mix(color,intra,.88);
-    } else if(region>12.5 || (region<9.5 && p.y>-.085)){
+      vec3 open=texture2D(vowelMap,faceUV()+poseUV.xy).rgb;
+      vec3 expr=texture2D(expressionMap,faceUV()+moodUV).rgb;
+      color=mix(open,expr,mood*(1.-smoothstep(.06,.54,pose.x)));
+      // Modulate the plate by actual tongue, gum and tooth normals and recess.
+      float exposure=smoothstep(-.022,.002,rest.z-bite.y+8.*rest.x*rest.x);
+      float incidence=clamp(dot(n,normalize(vec3(-.27,.37,.94))),0.,1.);
+      vec3 pigment=region<2.5?vec3(.46,.143,.15):vec3(.34,.084,.086);
+      if(region>3.5)pigment=vec3(.79,.737,.653);
+      vec3 inner=pigment*(.55+.45*incidence);
+      color=mix(inner,color,.12+.49*exposure)*(.235+.765*exposure);
+    } else if(region<9.5 && p.y>-.085){
       color=capture(p);
-      if(region>12.5) color*=.85+.15*norm.y;
     } else {
       vec2 uv=vec2(.5+rest.x,.5+(rest.y-height*.5)*.5);
       vec4 a=texture2D(bodyA,uv);
@@ -107,10 +162,21 @@ const shader = {
       if(region>11.5) confidence*=.32;
       color=mix(color,tex.rgb,confidence*.91);
       color*=1.-.32*(1.-smoothstep(.0,.10,rest.y));
-      if(region<9.5 && p.y>-.149){
-        float center=1.-smoothstep(.061,.10,abs(rest.x));
-        color=mix(color,capture(p),mix(smoothstep(-.117,-.085,p.y),smoothstep(-.149,-.085,p.y),center));
+      if(region>9.5 && region<10.5 && trim<250.) {
+        float seam=(trim-128.)*.25;
+        float band=1.-smoothstep(-.6,.6,seam);
+        float stitch=1.-smoothstep(.35,1.12,abs(seam+3.3));
+        color=mix(color,shirt*l*(.82+.3*stitch),band);
       }
+      if(region<9.5 && p.y>-.149){
+        float axis=1.-smoothstep(.061,.10,abs(rest.x));
+        color=mix(color,capture(p),mix(smoothstep(-.117,-.085,p.y),smoothstep(-.170,-.110,p.y),axis));
+      }
+    }
+    if(region<1.5) {
+      float neck=(1.-smoothstep(-.22,-.135,p.y))*smoothstep(-.38,-.28,p.y);
+      color*=1.-.11*neck;
+      color*=.65+.35*smoothstep(0.,180.,trim);
     }
     gl_FragColor=vec4(color,1.);
   }
@@ -132,8 +198,10 @@ async function get(url) {
   if (!r.ok) throw Error("Missing asset " + url);
   return r;
 }
-async function geometry(path) {
-  const r = await get(path + "/mesh.bin");
+export const moods = ["happy", "sad", "concern", "surprise", "wink"];
+const channels = ["jaw", "roundLip", "smile", "lid", ...moods, "rise", "peak"];
+async function geometry(path, hd) {
+  const r = await get(path + (hd ? "/portrait.bin" : "/mesh.bin"));
   const data = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   let pos = 0;
   function read(Type, n) {
@@ -141,70 +209,103 @@ async function geometry(path) {
     pos += Type.BYTES_PER_ELEMENT * n;
     return result;
   }
-  const [version, count, n, nh] = read(Uint32Array, 4);
-  if (version !== 1) throw Error("Unknown mesh version");
+  const [version, count, n, nh, steps, shapes] = read(Uint32Array, 6);
+  if (version !== 3 || shapes !== channels.length) throw Error("Unknown mesh version");
   const mesh = new T.BufferGeometry();
   mesh.setIndex(new T.BufferAttribute(read(Uint32Array, n), 1));
-  function field(name, type, scale, size = 3) {
-    const value = read(type, count * size);
-    mesh.setAttribute(
-      name,
-      new T.BufferAttribute(
-        Float32Array.from(value, (x) => x / scale),
-        size,
-      ),
+  function locations(n) {
+    return new T.BufferAttribute(
+      Float32Array.from(read(Int16Array, n * 3), (v) => v / 14000),
+      3,
     );
   }
-  field("position", Int16Array, 14000);
-  field("normal", Int8Array, 127);
-  field("tag", Uint8Array, 1, 1);
-  for (const key of ["jaw", "roundLip", "smile", "lid"]) field(key, Int8Array, 5500);
-  const xyz = read(Int16Array, nh * 18);
+  mesh.setAttribute("position", locations(count));
+  mesh.setAttribute("normal", new T.BufferAttribute(read(Int8Array, count * 3), 3, true));
+  mesh.setAttribute("tag", new T.BufferAttribute(read(Uint8Array, count), 1));
+  mesh.setAttribute("edge", new T.BufferAttribute(read(Uint8Array, count), 1));
+  for (const k of ["viewA", "viewB"])
+    mesh.setAttribute(k, new T.BufferAttribute(read(Uint8Array, count * 4), 4, true));
+  for (const k of channels) mesh.setAttribute(k, new T.BufferAttribute(read(Int8Array, count * 3), 3));
+  // Bind just one of the five expression channels to the shader at a time.
+  mesh.setAttribute("emotion", mesh.attributes.happy);
   const hair = new T.BufferGeometry(),
-    edges = [];
-  for (let i = 0; i < nh * 6; i += 6) for (let j = i; j < i + 5; j++) edges.push(j, j + 1);
-  hair.setIndex(edges);
-  hair.setAttribute(
-    "position",
-    new T.BufferAttribute(
-      Float32Array.from(xyz, (x) => x / 14000),
-      3,
-    ),
-  );
-  hair.setAttribute("tag", new T.BufferAttribute(new Float32Array(nh * 6).fill(13), 1));
-  const lighting = new Float32Array(nh * 18);
-  for (let i = 0; i < nh; i++) {
-    const light = 0.25 + ((i * 137.37) % 1) * 1.4;
-    for (let j = 0; j < 6; j++) lighting[i * 18 + 3 * j + 1] = light;
+    edges = new Uint32Array(nh * (steps - 1) * 2);
+  let q = 0;
+  for (let i = 0; i < nh * steps; i += steps)
+    for (let j = i; j < i + steps - 1; j++) {
+      edges[q++] = j;
+      edges[q++] = j + 1;
+    }
+  hair.setIndex(new T.BufferAttribute(edges, 1));
+  hair.setAttribute("position", locations(nh * steps));
+  hair.setAttribute("shade", new T.BufferAttribute(read(Uint8Array, nh * steps * 3), 3, true));
+  if (pos !== data.byteLength) throw Error("Incorrect character payload");
+  // Derive the bite plane from the incisor mesh for this actor.
+  const p = mesh.attributes.position.array,
+    tags = mesh.attributes.tag.array;
+  let top = -Infinity,
+    bottom = Infinity,
+    front = -Infinity;
+  for (let i = 0; i < count; i++) {
+    if (tags[i] !== 4 || Math.abs(p[3 * i]) > 0.01) continue;
+    top = Math.max(top, p[3 * i + 1]);
+    bottom = Math.min(bottom, p[3 * i + 1]);
+    front = Math.max(front, p[3 * i + 2]);
   }
-  hair.setAttribute("normal", new T.BufferAttribute(lighting, 3));
-  return { mesh, hair };
+  if (!Number.isFinite(front)) throw Error("Missing dental arch");
+  return { mesh, hair, bite: new T.Vector2((top + bottom) / 2, front) };
 }
 const textures = new T.TextureLoader();
-const texNames = {
+const views = {
   frontMap: "front",
+  frMap: "fr",
   rightMap: "right",
-  leftMap: "left",
+  brMap: "br",
   backMap: "back",
-  closedMap: "blink",
-  vowelMap: "vowel",
-  bodyA: "a",
-  bodyB: "b",
+  blMap: "bl",
+  leftMap: "left",
+  flMap: "fl",
+  crownMap: "crown",
 };
-export async function loadPerson(path) {
+async function mapsFor(path, hi) {
+  const dict = hi ? views : { ...views, closedMap: "blink", vowelMap: "vowel", bodyA: "a", bodyB: "b" };
   const maps = {};
-  const [info, geo] = await Promise.all([
-    get(path + "/rig.json").then((r) => r.json()),
-    geometry(path),
-    ...Object.entries(texNames).map(async ([k, f]) => {
-      const t = await textures.loadAsync(path + "/" + f + ".webp");
-      t.anisotropy = 4;
-      maps[k] = { value: t };
+  await Promise.all(
+    Object.entries(dict).map(async ([key, name]) => {
+      const texture = await textures.loadAsync(
+        path + "/" + name + (!hi && key in views ? "-small" : "") + ".webp",
+      );
+      texture.anisotropy = hi ? 8 : 4;
+      maps[key] = { value: texture };
     }),
-  ]);
-  return new Person(info, geo, maps);
+  );
+  return maps;
 }
-
+export async function loadPerson(path) {
+  const [info, geo, maps] = await Promise.all([
+    get(path + "/rig.json").then((r) => r.json()),
+    geometry(path, false),
+    mapsFor(path, false),
+  ]);
+  return new Person(path, info, geo, maps);
+}
+const groom = {
+  vertexShader: /* glsl */ `
+   uniform mat4 head;
+   attribute vec3 shade;
+   uniform float segments;
+   varying vec4 pigment;
+   void main(){
+     float tip=mod(float(gl_VertexID),segments+1.)/segments;
+     pigment=vec4(shade,.72-.48*smoothstep(.48,1.,tip));
+     gl_Position=projectionMatrix*modelViewMatrix*head*vec4(position,1.);
+   }`,
+  fragmentShader: /* glsl */ `
+    varying vec4 pigment;
+    void main(){gl_FragColor=pigment;}`,
+  transparent: true,
+  depthWrite: true,
+};
 function shadow(w, h, strength) {
   const material = new T.ShaderMaterial({
     transparent: true,
@@ -221,9 +322,14 @@ function shadow(w, h, strength) {
   return obj;
 }
 class Person {
-  constructor(info, geo, maps) {
+  constructor(path, info, geo, maps) {
+    this.path = path;
+    this.group = { geo, maps };
+    this.shown = this.request = this.desired = "";
+    this.plates = new Map();
+    this.mix = 0;
     this.h = info.h;
-    this.eye = info.joints[122][1];
+    this.eye = info.eye;
     this.j = Object.fromEntries(Object.entries(info.joints).map(([k, j]) => [k, new V(...j)]));
     this.bones = Array.from({ length: 13 }, () => new M());
     this.pose = new T.Vector4(0, 0, 0, 0);
@@ -232,9 +338,15 @@ class Person {
       ...shader,
       side: T.DoubleSide,
       uniforms: {
-        ...maps,
+        ...Object.fromEntries(Object.entries(maps).map(([k, m]) => [k, { value: m.value }])),
+        center: { value: new V(...info.center) },
+        mood: { value: 0 },
+        lift: { value: new T.Vector2() },
+        expressionMap: { value: maps.vowelMap.value },
         height: { value: this.h },
         eye: { value: this.eye },
+        bite: { value: geo.bite },
+        irisX: { value: Math.abs(info.joints[122][0]) },
         shirt: { value: cloth(info.wardrobe.knit) },
         pants: { value: cloth(info.wardrobe.chino) },
         skin: { value: new T.Color(...info.skin).convertLinearToSRGB().multiplyScalar(1.08) },
@@ -242,10 +354,16 @@ class Person {
         pose: { value: this.pose },
       },
     });
-    for (const name of ["jaw", "roundLip", "smile", "lid"]) material.defaultAttributeValues[name] = [0, 0, 0];
+    this.uniforms = material.uniforms;
     this.root = new T.Group();
     this.mesh = new T.Mesh(geo.mesh, material);
-    this.hair = new T.LineSegments(geo.hair, material);
+    this.hair = new T.LineSegments(
+      geo.hair,
+      new T.ShaderMaterial({
+        ...groom,
+        uniforms: { head: { value: this.bones[1] }, segments: { value: 4 } },
+      }),
+    );
     this.mesh.frustumCulled = this.hair.frustumCulled = false;
     const soft = shadow(2.4, 1.18, 0.23);
     soft.position.set(0.06, 0, -0.07);
@@ -255,6 +373,83 @@ class Person {
     cast.rotation.y = -0.36;
     this.feet = [shadow(0.285, 0.62, 0.52), shadow(0.285, 0.62, 0.52)];
     this.root.add(soft, cast, ...this.feet, this.mesh, this.hair);
+  }
+  // Release close-up buffers when leaving a portrait. The lighter walking
+  // version and current expression stay resident across camera changes.
+  bind(set) {
+    this.mesh.geometry = set.geo.mesh;
+    this.uniforms.bite.value = set.geo.bite;
+    this.hair.geometry = set.geo.hair;
+    this.hair.material.uniforms.segments.value = set === this.group ? 4 : 8;
+    for (const k in views) this.uniforms[k].value = set.maps[k].value;
+    this.bindFace();
+  }
+  bindFace() {
+    const mesh = this.mesh.geometry;
+    mesh.setAttribute("emotion", mesh.attributes[this.shown || "happy"]);
+    this.uniforms.expressionMap.value = this.plates.get(this.shown) || this.group.maps.vowelMap.value;
+  }
+  async detail(on) {
+    this.wanted = on;
+    if (!on) {
+      if (this.large) {
+        this.bind(this.group);
+        this.release(this.large);
+        this.large = null;
+      }
+      return;
+    }
+    if (this.loading || this.large) return;
+    this.loading = true;
+    try {
+      const [geo, maps] = await Promise.all([geometry(this.path, true), mapsFor(this.path, true)]);
+      if (!this.wanted) {
+        this.release({ geo, maps });
+        return;
+      }
+      this.large = { geo, maps };
+      this.bind(this.large);
+    } finally {
+      this.loading = false;
+    }
+  }
+  release(set) {
+    set.geo.mesh.dispose();
+    set.geo.hair.dispose();
+    Object.values(set.maps).forEach((m) => m.value.dispose());
+  }
+  async setEmotion(name) {
+    if (name && !moods.includes(name)) throw Error("Unknown expression");
+    this.request = name;
+    if (name && !this.plates.has(name)) {
+      const map = await textures.loadAsync(this.path + "/" + name + ".webp");
+      if (this.plates.has(name)) map.dispose();
+      else this.plates.set(name, map);
+    }
+    if (this.request === name) this.desired = name;
+  }
+  express(dt, t, talk, still) {
+    const u = this.uniforms;
+    const speed = still ? 1 : dt * 5.6;
+    if (this.shown !== this.desired) {
+      this.mix = Math.max(0, this.mix - speed * 1.6);
+      if (this.mix === 0) {
+        this.shown = this.desired;
+        this.bindFace();
+      }
+    }
+    if (this.shown && this.shown === this.desired) this.mix = Math.min(1, this.mix + speed);
+    const level = this.mix * this.mix * (3 - 2 * this.mix);
+    u.mood.value = level;
+    const blink = Math.pow(Math.max(0, 1 - Math.abs((t % 4.41) - 2.75) / 0.118), 0.65);
+    // Prevent the closed eyelid and open jaw from overshooting their limits.
+    const eye = this.shown === "wink" ? 1 - level : 1;
+    const mouth = ["surprise", "happy"].includes(this.shown) ? 1 - 0.45 * level : 1;
+    this.pose.set(talk.x * mouth, talk.y, talk.z * 0.75, blink * eye);
+    const swallow = (t + 3) % 13.7;
+    const lift = Math.max(0, 1 - Math.abs(swallow - 0.34) / (swallow < 0.34 ? 0.34 : 0.71));
+    const a = lift * lift * (3 - 2 * lift);
+    u.lift.value.set(1 - Math.abs(2 * a - 1), Math.max(0, 2 * a - 1));
   }
   // Solve hip and knee to keep the stance foot grounded as the pelvis travels.
   leg(index, phase, amount, bob, sway) {
@@ -292,7 +487,7 @@ class Person {
     patch.position.set(plant.x, 0.001, plant.z + 0.05);
     patch.material.uniforms.strength.value = 0.56 * Math.exp(-dy * 14);
   }
-  move(t, q, amount, talk, attentive) {
+  move(t, q, amount, talk, dt, still) {
     const j = this.j,
       b = this.bones;
     const cycle = TAU * q,
@@ -331,8 +526,6 @@ class Person {
       pivot(b[offset + 1], b[offset], j[upper + 1], -0.075 - amount * 0.09 + side * swing * 0.065);
       this.leg(i, q, amount, bob, sway);
     }
-    const blink = Math.pow(Math.max(0, 1 - Math.abs((t % 4.41) - 2.75) / 0.118), 0.65);
-    this.pose.set(talk.x, talk.y, (attentive ? 0.28 : 0.105) + 0.072 * Math.sin(t * 1.7) + talk.z, blink);
-    this.hair.geometry.setDrawRange(0, attentive ? Infinity : 21500);
+    this.express(dt, t, talk, still);
   }
 }

@@ -64,7 +64,7 @@ function reframing() {
   const focus = selected >= 0;
   const height = innerHeight;
   const fov = height < 590 ? 0.64 : clamp(1 - 282 / height, 0.65, 0.79);
-  const frame = focus ? 0.312 : 2.045;
+  const frame = focus ? 0.334 : 2.045;
   return Math.max(frame / fov, (focus ? 0.285 : 3.23) / camera.aspect) / 0.5173;
 }
 function size() {
@@ -100,6 +100,84 @@ function studio() {
   plane.renderOrder = -2;
   scene.add(plane);
 }
+const expressionButton = $("#emotion");
+const tray = $("#expressions");
+const options = [...tray.querySelectorAll("button")];
+const targets = () => (selected < 0 ? people : [people[selected]]);
+function hideTray() {
+  tray.hidden = true;
+  expressionButton.setAttribute("aria-expanded", "false");
+}
+function syncTray() {
+  const group = targets();
+  const first = group[0].emotion;
+  const mood = group.every((a) => a.emotion === first) ? first : null;
+  const chosen = options.find((b) => b.dataset.mood === mood);
+  const who = selected < 0 ? "everyone" : group[0].name;
+  for (const b of options) b.setAttribute("aria-pressed", String(b === chosen));
+  const state = chosen?.textContent.trim() || "Mixed";
+  $("#emotion span").textContent = mood === null ? "Mixed" : mood ? state : "Emotion";
+  $("#emotion svg").innerHTML = (chosen || options[1]).querySelector("svg").innerHTML;
+  expressionButton.title = "Choose emotion for " + who;
+  expressionButton.setAttribute("aria-label", expressionButton.title + ". " + state);
+  expressionButton.classList.toggle("active", mood !== "");
+  tray.setAttribute("aria-label", "Expression for " + who);
+}
+let noticeTimer;
+function notify(message, delay = 0) {
+  clearTimeout(noticeTimer);
+  const el = $("#notice");
+  el.hidden = !message;
+  el.textContent = message;
+  if (delay) noticeTimer = setTimeout(() => notify(""), delay);
+}
+function selectDetail() {
+  const i = selected;
+  const revision = ++detailRevision;
+  notify("");
+  if (i >= 0 && !people[i].obj.large) noticeTimer = setTimeout(() => notify("Loading portrait…"), 320);
+  people.forEach(async (p, k) => {
+    try {
+      await p.obj.detail(k === i);
+      if (k === i && revision === detailRevision) notify("");
+    } catch {
+      if (k === i && revision === detailRevision)
+        notify("Using standard detail. Select again to retry.", 3500);
+    }
+  });
+}
+let detailRevision = 0;
+function setupExpressions() {
+  syncTray();
+  expressionButton.onclick = () => {
+    if (!tray.hidden) return hideTray();
+    closeForm();
+    syncTray();
+    tray.hidden = false;
+    expressionButton.setAttribute("aria-expanded", "true");
+    if (expressionButton.matches(":focus-visible"))
+      (tray.querySelector('[aria-pressed="true"]') || options[0]).focus();
+  };
+  for (const button of options)
+    button.onclick = () => {
+      const value = button.dataset.mood;
+      for (const actor of targets()) {
+        const previous = actor.emotion;
+        actor.emotion = value;
+        actor.obj.setEmotion(value).catch(() => {
+          if (actor.emotion !== value) return;
+          actor.emotion = previous;
+          syncTray();
+          notify("Expression unavailable. Try again.", 2500);
+        });
+      }
+      syncTray();
+      if (innerWidth < 740 || innerHeight < 540) {
+        hideTray();
+        expressionButton.focus({ preventScroll: true });
+      }
+    };
+}
 function closeForm() {
   form.hidden = true;
   $("#write").setAttribute("aria-expanded", "false");
@@ -111,6 +189,8 @@ function focus(i) {
   if (i !== selected) stop();
   hover.hidden = true;
   selected = i;
+  syncTray();
+  selectDetail();
   document.body.classList.toggle("portrait", i >= 0);
   pan = 0;
   goalY = 0;
@@ -139,10 +219,12 @@ function speak(text) {
   if (index >= 0) text = actor.lines[index];
   if (selected < 0) focus(actor.index);
   closeForm();
+  hideTray();
   say(actor, text, index);
   nextVoice = (actor.index + 1) % 3;
 }
 function listen() {
+  setupExpressions();
   $("#pause").onclick = toggle;
   if (paused) {
     paused = false;
@@ -158,6 +240,7 @@ function listen() {
     else speak();
   };
   $("#write").onclick = () => {
+    hideTray();
     if (!form.hidden) return closeForm();
     stop();
     $("#name").textContent = current().name;
@@ -192,11 +275,15 @@ function listen() {
   window.addEventListener("resize", size);
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (!form.hidden) closeForm();
+      if (!tray.hidden) {
+        hideTray();
+        expressionButton.focus();
+      } else if (!form.hidden) closeForm();
       else if (speaking()) stop();
       else focus(-1);
     }
-    if (e.target === input || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("button")) return;
+    if (e.target === input || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest("button") && e.key === " ") return;
     if (e.key === " ") {
       toggle();
       e.preventDefault();
@@ -249,6 +336,7 @@ function controls() {
   };
   canvas.onpointerdown = (e) => {
     closeForm();
+    hideTray();
     hover.hidden = true;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -318,6 +406,7 @@ function setup(person, i, obj) {
   Object.assign(person, {
     obj,
     index: i,
+    emotion: "",
     turn: 0,
     phase: [0.17, 0.58, 0.32][i],
     yaw: (1 - i) * 0.21,
@@ -374,8 +463,10 @@ function walk(a, dt) {
   }
   obj.root.rotation.y = a.yaw;
   animateVoice(a, a.talk, dt);
-  obj.move(a.local, a.phase, a.gait, a.talk, inspecting);
+  if (a.talk.lengthSq() < 1e-8) a.talk.set(0, 0, 0);
+  obj.move(a.local, a.phase, a.gait, a.talk, dt, reduced);
 }
+let stillKey;
 function frame(ms) {
   const dt = Math.min(0.066, (ms - previous) / 1000);
   previous = ms;
@@ -384,7 +475,7 @@ function frame(ms) {
   const goal = new V(0, innerHeight < 590 ? 0.88 : 0.794, 0);
   if (selected >= 0) {
     const o = people[selected].obj;
-    goal.copy(o.root.position).add(new V(0, o.eye - 0.051, 0.047));
+    goal.copy(o.root.position).add(new V(0, o.eye - 0.042, 0.026));
   }
   goal.y += pan;
   target.lerp(goal, s);
@@ -400,7 +491,26 @@ function frame(ms) {
   for (const a of people) {
     a.obj.root.visible = selected < 0 || selected === a.index || radius > 2.7;
   }
-  renderer.render(scene, camera);
+  // A paused portrait can have hundreds of thousands of triangles.
+  // Repaint on input, LOD swaps and expression changes, then let the GPU sleep.
+  const stopped = paused && !speaking();
+  if (stopped) {
+    const key = [
+      selected,
+      innerWidth,
+      innerHeight,
+      ...target.toArray(),
+      radius,
+      yaw,
+      tilt,
+      ...people.flatMap(({ obj }) => [obj.mesh.geometry.id, obj.shown, obj.mix, ...obj.pose.toArray()]),
+    ].join("/");
+    if (key !== stillKey) renderer.render(scene, camera);
+    stillKey = key;
+  } else {
+    stillKey = undefined;
+    renderer.render(scene, camera);
+  }
   requestAnimationFrame(frame);
 }
 async function init() {

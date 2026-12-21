@@ -1,5 +1,6 @@
 """Read a finished Person.blend in background mode. Write rest geometry, facial poses
-and orthographic Cycles captures to a private scratch directory. Never saves the blend."""
+and orthographic Cycles captures to a private scratch directory. Never saves the blend.
+"""
 
 import json
 import math
@@ -15,6 +16,12 @@ out = Path.cwd() / name
 out.mkdir(exist_ok=True)
 src = Path(bpy.data.filepath).parent
 job = json.loads((src / "job.json").read_text())
+status = json.loads((src / "status.json").read_text())
+if status["status"] != "verified" or status["stage"] != "complete":
+    raise ValueError("Use a verified take")
+if not json.loads((src / "checks.json").read_text())["passed"]:
+    raise ValueError("Scene checks failed")
+
 sc = bpy.context.scene
 sc.frame_set(1)
 dep = bpy.context.evaluated_depsgraph_get()
@@ -32,7 +39,9 @@ def array(items, prop, n=3, dtype="f"):
 
 def world(co, ob, normals=False):
     v = np.asarray(ob.matrix_world, dtype="f")
-    return (co @ v[:3, :3].T + (0 if normals else v[:3, 3]))[:, [0, 2, 1]] * np.array([1, 1, -1], "f")
+    return (co @ v[:3, :3].T + (0 if normals else v[:3, 3]))[:, [0, 2, 1]] * np.array(
+        [1, 1, -1], "f"
+    )
 
 
 def body():
@@ -40,13 +49,13 @@ def body():
     return world(array(ob.data.vertices, "co"), ob)
 
 
-def dump(part, **kw):
+def dump(part, filename=None, **kw):
     ob = obj(part).evaluated_get(dep)
     m = ob.data
     v = world(array(m.vertices, "co"), ob)
     print(part, len(v), v.min(0), v.max(0), flush=True)
     np.savez(
-        out / (part + ".npz"),
+        out / ((filename or part) + ".npz"),
         v=v,
         n=world(array(m.vertices, "normal"), ob, True),
         tri=array(m.loop_triangles, "vertices", 3, "i"),
@@ -54,6 +63,12 @@ def dump(part, **kw):
         **kw
     )
 
+
+# Keep the finished thickness, bevel and hem distance in the portrait.
+cloth = obj("Knit").evaluated_get(dep).data
+dump("Knit", "KnitHD", cut=array(cloth.attributes["Cut distance"].data, "vector"))
+if "--cloth-only" in sys.argv:
+    sys.exit(0)
 
 keys = obj("Identity").data.shape_keys
 
@@ -70,12 +85,18 @@ pose({})
 base = body()
 changes = {}
 for label, shape in [
-    ("open", dict(jaw_drop=0.48, lower_lip_depressor_l=0.15, lower_lip_depressor_r=0.15)),
+    (
+        "open",
+        dict(jaw_drop=0.48, lower_lip_depressor_l=0.15, lower_lip_depressor_r=0.15),
+    ),
     ("round", {"lip_funneler_" + x: 0.58 for x in ("lb", "lt", "rb", "rt")}),
     (
         "grin",
         dict(
-            lip_corner_puller_l=0.44, lip_corner_puller_r=0.44, cheek_raiser_l=0.28, cheek_raiser_r=0.28
+            lip_corner_puller_l=0.44,
+            lip_corner_puller_r=0.44,
+            cheek_raiser_l=0.28,
+            cheek_raiser_r=0.28,
         ),
     ),
     ("blink", blink),
@@ -84,6 +105,35 @@ for label, shape in [
     changes[label] = body() - base
     print(label, np.abs(changes[label]).max(0), flush=True)
 pose({})
+# Evaluate the actual joined surface. Freeze the original action controls at
+# their apex so the Cycles plate and the offset field always use the same pose.
+emotions = ("happy", "sad", "concern", "surprise", "wink")
+track = keys.animation_data_create()
+expressions = {}
+for label in emotions:
+    action = bpy.data.actions["FaceKit | " + label]
+    track.action = action
+    track.action_slot = action.slots[0]
+    sc.frame_set(20)
+    expressions[label] = {
+        k.name[5:]: k.value for k in keys.key_blocks if k.name.startswith("XR | ")
+    }
+    changes[label] = body() - base
+    track.action = None
+    sc.frame_set(1)
+    pose({})
+    pose(expressions[label])
+    assert np.max(abs(body() - base - changes[label])) < 1e-6, label
+    pose({})
+    print(label, np.abs(changes[label]).max(0), flush=True)
+rig = sc.objects["HumanKit | Controls"]
+for label, lift in (("rise", 0.5), ("peak", 1.0), ("rest", 0.0)):
+    if "swallow" in rig:
+        rig["swallow"] = lift
+        rig.update_tag()
+        bpy.context.view_layer.update()
+    changes[label] = body() - base
+assert np.max(abs(changes.pop("rest"))) < 1e-6
 dump("Body", **changes)
 mods = []
 for part in ("Knit", "Chino", "Feet"):
@@ -105,16 +155,29 @@ for ob in sc.objects:
     n = len(ob.data.curves)
     p = world(array(ob.data.attributes["position"].data, "vector"), ob)
     starts = np.array([c.first_point_index for c in ob.data.curves] + [len(p)])
-    ids = rng.choice(n, min(n, int(n * 0.094) if n > 5000 else 380), replace=False)
-    ix = np.rint(starts[ids, None] + (np.diff(starts)[ids, None] - 1) * np.linspace(0, 1, 6)).astype(
-        int
-    )
+    ids = rng.choice(n, min(n, int(n * 0.42) if n > 5000 else n), replace=False)
+    ix = np.rint(
+        starts[ids, None] + (np.diff(starts)[ids, None] - 1) * np.linspace(0, 1, 9)
+    ).astype(int)
     hair.append(p[ix])
 np.save(out / "hair.npy", np.concatenate(hair))
 joints = np.load(src / "take.npz")["j"][0][:, [0, 2, 1]] * [1, 1, -1]
 h = float(joints[126, 1])
+evaluated = obj("Body").evaluated_get(dep).data
+faces = array(evaluated.loop_triangles, "vertices", 3, "i")
+material = array(evaluated.loop_triangles, "material_index", 1, "i").ravel()
+eye = base[np.unique(faces[material == 9])].mean(0)
+if not np.isfinite(eye).all():
+    raise ValueError("Eye material missing on evaluated mesh")
+center = [0.0, h - 0.127, float((base[:, 2].min() + base[:, 2].max()) * 0.5)]
+print("Eye", eye, "Center", center, flush=True)
 meta = dict(
-    h=h, skin=list(sc["HumanKit.skin"]), wardrobe=job["wardrobe"], joints=joints.round(5).tolist()
+    eye=float(eye[1]),
+    center=center,
+    h=h,
+    skin=list(sc["HumanKit.skin"]),
+    wardrobe=job["wardrobe"],
+    joints=joints.round(5).tolist(),
 )
 (out / "info.json").write_text(json.dumps(meta))
 
@@ -133,9 +196,9 @@ for kind in ("METAL", "OPTIX", "CUDA", "HIP"):
         break
 sc.render.use_persistent_data = True
 sc.cycles.use_denoising = True
-sc.cycles.samples = 14
+sc.cycles.samples = 24
 sc.cycles.max_bounces = 4
-sc.cycles.adaptive_threshold = 0.045
+sc.cycles.adaptive_threshold = 0.026
 sc.render.film_transparent = True
 sc.render.resolution_percentage = 100
 sc.render.image_settings.file_format = "PNG"
@@ -145,29 +208,44 @@ cam = bpy.data.objects.new("Capture", bpy.data.cameras.new("Capture"))
 sc.collection.objects.link(cam)
 sc.camera = cam
 cam.data.type = "ORTHO"
-for label, angle, size in [
-    ("front", 0, 1280),
-    ("right", 90, 896),
-    ("left", -90, 896),
-    ("back", 180, 768),
-    ("a", 0, 1536),
-    ("b", 180, 1536),
-    ("blink", 0, 768),
-    ("vowel", 0, 1280),
-]:
+# Orthographic ring plus crown. Keep skin captures in a fixed object frame.
+ring = [
+    ("front", 0, 1792),
+    ("right", 90, 1536),
+    ("left", -90, 1536),
+    ("back", 180, 1152),
+    ("fr", 45, 1408),
+    ("fl", -45, 1408),
+    ("br", 135, 1152),
+    ("bl", -135, 1152),
+    ("crown", 0, 1152),
+]
+mouth = dict(jaw_drop=0.48, lower_lip_depressor_l=0.15, lower_lip_depressor_r=0.15)
+plates = {"blink": blink, "vowel": mouth, **expressions}
+for label, angle, size in (
+    ring + [("a", 0, 1792), ("b", 180, 1792)] + [(key, 0, 960) for key in plates]
+):
     path = out / (label + ".png")
     if path.exists():
         continue
     full = label in ("a", "b")
-    if label == "blink":
-        pose(blink)
-    if label == "vowel":
-        pose(dict(jaw_drop=0.48, lower_lip_depressor_l=0.15, lower_lip_depressor_r=0.15))
-    mid = Vector((0, 0, h / 2)) if full else Vector((0, -0.02, h - 0.13))
+    pose(plates.get(label, {}))
+    # Convert the Y-up WebGL capture centre back to Blender's Z-up frame.
+    mid = Vector((center[0], -center[2], center[1]))
+    cam.data.ortho_scale = 0.35
+    if full:
+        cam.data.ortho_scale = 2
+        mid = Vector((0, 0, h / 2))
+    elif label in plates:
+        cam.data.ortho_scale = 0.216
+        mid.y = 0
+        mid.z = float(eye[1]) - 0.035
     t = math.radians(angle)
-    cam.data.ortho_scale = 2 if full else 0.42
     cam.location = mid + Vector((math.sin(t), -math.cos(t), 0)) * 4
     cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
+    if label == "crown":
+        cam.location = mid + Vector((0, 0, 4))
+        cam.rotation_euler = (0, 0, 0)
     sc.render.resolution_x = size // 2 if full else size
     sc.render.resolution_y = size
     sc.render.filepath = str(path)
