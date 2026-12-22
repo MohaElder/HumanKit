@@ -48,6 +48,14 @@ const $ = (selector) => document.querySelector(selector);
 const dialog = $("#inspector"),
   preview = $("#reference"),
   thumb = $("#reference img");
+const resources = $("#resources");
+const downloads = document.querySelectorAll("a.download");
+const release = $("#repository").href + "/releases/download/playground-scenes-v1/";
+const scenes = {
+  pilot: ["Elias.blend", 351],
+  botanist: ["Maya.blend", 358],
+  chef: ["Kai.blend", 348],
+};
 const photo = $("#photo"),
   still = $("#cycles"),
   status = $("#renderStatus");
@@ -288,7 +296,18 @@ export function setupReferences(renderer, beforeOpen, redraw) {
       pendingAngle = previewAngle = 0;
       person = actor;
       preview.hidden = true;
+      resources.hidden = !actor;
       if (!actor) return;
+      const scene = scenes[actor.path];
+      for (const link of downloads) {
+        link.hidden = !scene;
+        if (!scene) continue;
+        const [filename, mb] = scene;
+        link.href = release + filename;
+        link.download = filename;
+        link.title = `Download ${filename} (${mb} MB) · Requires GitHub repository access`;
+        link.setAttribute("aria-label", link.title);
+      }
       preview.setAttribute("aria-label", "View " + actor.name + "’s Blender render");
       thumbnail(0);
     },

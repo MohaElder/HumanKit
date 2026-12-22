@@ -1,8 +1,10 @@
-# HumanKit Playground
+# The Playground
 
 Select Elias, Maya or Kai to bring a face into view. In the group, drag to orbit, scroll or pinch to zoom, and use the pause control to freeze the walk. Shift-drag moves the camera target vertically. The number keys 1–3 select a person and 0 returns to everyone.
 
 **Blender render** opens the selected person's neutral Cycles portrait. Choose **Front**, **45°** or **Profile**. Tap the image to zoom, drag to pan and use the wheel or pinch for finer control. **Compare** shows a matching neutral WebGL frame on the left and the Blender still on the right. Drag the divider or focus it and use the arrow keys. Escape returns to the live model with the same orbit and emotion. Opening the viewer stops speech.
+
+**Download .blend** below the render thumbnail saves the selected person's editable scene (348–358 MB). Small screens may show a download arrow. Sign in to GitHub with read access to [HumanKit](https://github.com/MohaElder/HumanKit) first. Open the file in Blender 5.1.2 and press F12 to render. Each scene includes the clothed character, packed textures, hair, facial actions and studio lighting. Walking and turning run in the browser.
 
 **Emotion** opens a row of faces. On phones, tap the face icon beside **Speak**. Choose Neutral, Happy, Sad, Surprised, Concerned or Wink. Changes apply to the selected person. Return to **All** to see the cast together with their individual choices intact. Choosing an emotion in this view applies it to everyone. **All → Emotion → Neutral** clears the cast. Choices last until you reload.
 
@@ -52,3 +54,14 @@ python3 -m http.server 8726 --bind 127.0.0.1 --directory dist
 ```
 
 Open [the local preview](http://127.0.0.1:8726/) in a WebGL 2 browser. For UI changes, copy the HTML, CSS and JS files from `playground/` into the prepared `dist/` and reload. Only the contents of `dist/` belong in the hosted static directory. Keep the inputs, model weights and working files outside Git.
+
+## Prepare scene downloads
+
+Use [download.py](../playground/download.py) on each verified take. It creates a new file, checks for packed textures and embedded licenses, and clears local source paths. The shaders use packed portrait images, so review those images and the scene before sharing.
+
+```sh
+"$BLENDER" -b --factory-startup --disable-autoexec "$TAKES/pilot/Person.blend" \
+  --python-exit-code 1 -P "$repo/playground/download.py" -- "$work/Elias.blend"
+```
+
+Repeat with `botanist` for Maya and `chef` for Kai. Reopen the copies in Blender and compare their checks to the original takes. The [current files](https://github.com/MohaElder/HumanKit/releases/tag/playground-scenes-v1) live in a private GitHub release. For a new release, update the tag, filenames and sizes in [reference.js](../playground/reference.js) and verify each link against the uploaded asset.

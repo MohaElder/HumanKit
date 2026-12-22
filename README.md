@@ -2,9 +2,11 @@
 
 Turn a character description or a set of portraits into an editable, clothed Blender character. Get a full-body scene, six facial expressions and a local page with nine Cycles views.
 
-**[Open the HumanKit Playground](https://humankit-playground.silky-rook-5783.chatgpt.site)** · Private GPT Site
+**[Open The Playground](https://humankit-playground.silky-rook-5783.chatgpt.site)** · Private GPT Site
 
 Pick a face and open **Blender render** for a 2K portrait. Choose **Compare** to slide between Cycles and WebGL at the same angle. In the live view, use **Emotion** and **Speak** to direct a character. Drag to orbit, scroll or pinch to zoom, and select **All** to return to the cast. [Controls and local build](docs/playground.md)
+
+Use **Download .blend** under the portrait to open the selected character in Blender. The [three demo scenes](https://github.com/MohaElder/HumanKit/releases/tag/playground-scenes-v1) require a GitHub account with read access to this private repository.
 
 ## Start with one message
 

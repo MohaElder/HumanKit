@@ -64,21 +64,48 @@ h1 {
   align-items: center;
   gap: 10px;
 }
-h1 span {
+#repository,
+.download {
+  color: var(--ink);
+  text-decoration: none;
   display: flex;
   align-items: center;
-  color: var(--secondary);
-  font-size: 16px;
-  letter-spacing: -0.4px;
-  font-weight: 450;
+  justify-content: center;
+  border-radius: 40px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 560;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  transition:
+    color 0.17s,
+    background 0.17s;
 }
-h1 span:before {
-  content: "";
+#repository {
+  margin-left: auto;
+  margin-right: 12px;
+  padding: 0 17px;
+  height: 50px;
+}
+#repository:hover,
+.download:hover {
+  color: #244adf;
+  background: #edf1ff;
+}
+.download {
+  min-height: 44px;
+  padding: 0 14px;
+}
+.download svg {
+  width: 17px;
   height: 17px;
-  width: 1px;
-  background: #b8c0cb;
-  transform: skew(-14deg);
-  margin: 0 16px 0 6px;
+}
+.renderHead .download {
+  margin-left: auto;
+  margin-right: 6px;
+  min-height: 40px;
+  color: #244adf;
+  gap: 6px;
 }
 svg {
   display: block;
@@ -133,6 +160,7 @@ button:active {
   transform: scale(0.94);
 }
 button:focus-visible,
+a:focus-visible,
 input:focus-visible,
 canvas:focus-visible {
   outline: 3px solid #627dfa;
@@ -349,11 +377,14 @@ form button[type="submit"] {
     font-size: 19px;
     gap: 6px;
   }
-  h1 span {
-    font-size: 14px;
+  #repository {
+    width: 42px;
+    height: 42px;
+    margin-right: 8px;
+    padding: 0;
   }
-  h1 span:before {
-    margin: 0 9px 0 4px;
+  #repository span {
+    display: none;
   }
   .logo {
     width: 30px;
@@ -405,7 +436,23 @@ form button[type="submit"] {
   }
 }
 @media (max-width: 370px) {
-  h1 span,
+  header {
+    padding-inline: 10px;
+  }
+  h1 {
+    font-size: 16px;
+    gap: 4px;
+    letter-spacing: -0.7px;
+  }
+  .logo {
+    width: 24px;
+    height: 24px;
+  }
+  #repository {
+    margin-right: 4px;
+    width: 36px;
+    height: 36px;
+  }
   #speak svg,
   .hints svg {
     display: none;
@@ -419,7 +466,7 @@ form button[type="submit"] {
 }
 @media (max-height: 590px) {
   header {
-    padding: 10px 14px 0;
+    padding: 10px min(3vw, 14px) 0;
   }
   footer {
     bottom: 10px;
@@ -573,11 +620,16 @@ form button[type="submit"] {
 }
 
 /* One lightweight Cycles preview alongside the selected live character. */
-#reference {
-  --edge: clamp(150px, 16vw, 222px);
+#resources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   position: absolute;
   top: calc(max(26px, env(safe-area-inset-top)) + 72px);
   left: 32px;
+}
+#reference {
+  --edge: clamp(150px, 16vw, 222px);
   padding: 6px 6px 0;
   flex-direction: column;
   border-radius: 20px;
@@ -818,13 +870,16 @@ form button[type="submit"] {
     top: auto;
     bottom: max(128px, calc(env(safe-area-inset-bottom) + 98px));
   }
+  #resources {
+    left: 16px;
+    top: calc(max(17px, env(safe-area-inset-top)) + 58px);
+    gap: 6px;
+  }
   #reference {
     flex-direction: row;
     border-radius: 40px;
     gap: 9px;
     padding: 5px 14px 5px 5px;
-    left: 16px;
-    top: calc(max(17px, env(safe-area-inset-top)) + 64px);
   }
   #reference img {
     width: 40px;
@@ -834,6 +889,60 @@ form button[type="submit"] {
   #reference span {
     padding: 0;
     gap: 8px;
+  }
+}
+@media (max-width: 490px), (max-height: 500px) {
+  .renderHead .download {
+    padding: 0;
+    width: 40px;
+    background: #edf1ff;
+  }
+  .renderHead .download span {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  #renderTitle {
+    font-size: 16px;
+    gap: 7px;
+  }
+  #renderTitle span {
+    font-size: 14px;
+    padding-left: 7px;
+  }
+}
+@media (max-height: 760px) and (max-width: 650px), (min-width: 490px) and (max-width: 650px) {
+  #resources {
+    gap: 4px;
+  }
+  #resources .download {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  #reference {
+    gap: 6px;
+    padding: 3px 10px 3px 3px;
+  }
+  #reference img {
+    width: 30px;
+    height: 30px;
+  }
+  #reference span {
+    font-size: 13px;
+    gap: 4px;
+  }
+}
+@media (max-height: 720px) and (max-width: 450px) {
+  #resources {
+    top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+    align-items: flex-start;
+  }
+  #resources .download {
+    width: 42px;
+    padding: 0;
+  }
+  #resources .download span {
+    display: none;
   }
 }
 @media (max-width: 490px), (max-height: 630px) {
@@ -890,7 +999,8 @@ form button[type="submit"] {
   #renderTitle {
     padding-left: 5px;
   }
-  #renderTitle span {
+  #renderTitle span,
+  .renderHead .download {
     display: none;
   }
 }
