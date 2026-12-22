@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /playground/
+
+Sitemap: https://mohaelder.github.io/HumanKit/sitemap.xml

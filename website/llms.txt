@@ -1,0 +1,14 @@
+# HumanKit
+
+> HumanKit creates editable 3D human characters from a written brief or approved reference photographs. Builds run locally. Explore the [3D Playground](https://mohaelder.github.io/HumanKit/playground/) without signing in.
+
+## Workflow
+
+- [Character creation](https://mohaelder.github.io/HumanKit/#workflow) uses a portrait, other views where available and a height. Generated views are estimates. Full-length front and side images help fit body proportions.
+- [Architecture](https://github.com/MohaElder/HumanKit#architecture) combines FaceKit's GNM head and strand groom with BodyKit's MHR body and fitted clothing. A live neck join carries facial motion to the visible surface.
+- [Local setup](https://github.com/MohaElder/HumanKit/blob/main/docs/setup.md) requires separately provisioned FaceKit and BodyKit workspaces, Blender and Python.
+- [Playground and LipKit](https://github.com/MohaElder/HumanKit/blob/main/docs/playground.md) cover interactive inspection, expressions, and speech. LipKit bakes recorded audio offline. Custom English text uses approximate pronunciation timing.
+
+## Outputs and limits
+
+A complete take includes a standing Person.blend, 68 facial shape keys, six facial actions and nine studio review views. The browser demo adds walking and turning. Clothing currently covers a fitted T-shirt and trousers. HumanKit does not reconstruct arbitrary clothing. The landing page uses pre-rendered portraits of three fictional characters.

@@ -1,0 +1,56 @@
+name: Publish HumanKit website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/pages.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Assemble the public website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download site-assets-v1 --pattern site-assets-v1.tar.gz
+          sha256sum --check website/assets.sha256
+          mkdir _site
+          cp website/{index.html,app.js,style.css,llms.txt,robots.txt,sitemap.xml} _site/
+          tar -xzf site-assets-v1.tar.gz -C _site
+          test -s _site/media/HumanKit.mp4
+          test -s _site/playground/index.html
+          for actor in pilot botanist chef; do
+            test -s "_site/playground/$actor/turn.bin"
+            test -s "_site/playground/$actor/line0.mp3"
+            test -s "_site/playground/$actor/line1.mp3"
+          done
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
