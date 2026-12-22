@@ -4,7 +4,8 @@
   <strong>Create photorealistic 3D human characters from a description or reference photos.</strong>
   <p>Fit a face, shape the body and direct the expression. Keep the result editable.</p>
   <p>
-    <a href="https://humankit-playground.silky-rook-5783.chatgpt.site/">Open Playground</a> &nbsp;·&nbsp;
+    <a href="https://mohaelder.github.io/HumanKit/">Website</a> &nbsp;·&nbsp;
+    <a href="https://mohaelder.github.io/HumanKit/playground/">Open Playground</a> &nbsp;·&nbsp;
     <a href="https://github.com/MohaElder/HumanKit/releases/tag/playground-scenes-v1">Download scenes</a> &nbsp;·&nbsp;
     <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
     <a href="docs/setup.md">Setup</a> &nbsp;·&nbsp;
@@ -14,7 +15,7 @@
 
 ## Meet the cast
 
-In the **[Playground](https://humankit-playground.silky-rook-5783.chatgpt.site/)**, pick a character, orbit to a profile and open **Blender render → Compare**. Drag the divider to see the same angle in real time and in a 2K Cycles portrait. Back in the live view, try **Emotion** or **Speak**.
+In the **[Playground](https://mohaelder.github.io/HumanKit/playground/)**, pick a character, orbit to a profile and open **Blender render → Compare**. Drag the divider to see the same angle in real time and in a 2K Cycles portrait. Back in the live view, try **Emotion** or **Speak**.
 
 | Character | Brief | Editable scene |
 | --- | --- | --- |
@@ -22,7 +23,7 @@ In the **[Playground](https://humankit-playground.silky-rook-5783.chatgpt.site/)
 | **Maya** | Botanist · short curls · 169 cm | [Maya.blend · 358 MB](https://github.com/MohaElder/HumanKit/releases/download/playground-scenes-v1/Maya.blend) |
 | **Kai** | Chef · broad shoulders · 182 cm | [Kai.blend · 348 MB](https://github.com/MohaElder/HumanKit/releases/download/playground-scenes-v1/Kai.blend) |
 
-The Playground and GitHub repository have separate access controls. To inspect a scene, sign in to GitHub with repository access, open it in Blender 5.1.2 and press **F12**. The textures, strand hair, facial actions and studio lights are packed into the file.
+The Playground and scene downloads are public. Open a scene in Blender 5.1.2 and press **F12** to render. The textures, strand hair, facial actions and studio lights are packed into the file.
 
 ## Create a character
 
@@ -93,3 +94,11 @@ The [browser exporter](playground/export.py) samples the verified scene from mul
 - **Sharing** requires care with packed portraits and source assets. Review the embedded GNM and MHR notices and permissions for your inputs before distributing a scene.
 
 [Runtime guide](docs/setup.md) · [Photo fitting and evaluation](docs/body-fit.md) · [Example specs](examples/) · [Local manual in Chinese](docs/local.zh-CN.md)
+
+## License
+
+HumanKit’s original source code is available under the [Zero-Clause BSD license (0BSD)](LICENSE). You can use, modify and redistribute it commercially without attribution. If you would like to credit the project, a link to [HumanKit by MohaElder](https://github.com/MohaElder/HumanKit) is appreciated.
+
+The software comes without warranty. See the license for the liability disclaimer.
+
+Third-party code, model weights, recordings, character assets and rendered media have separate terms. The 0BSD license covers the original software only. Check the [Playground credits](https://mohaelder.github.io/HumanKit/playground/credits.txt), the GNM and MHR notices embedded in the downloadable scenes and the rights to your own inputs before reuse.

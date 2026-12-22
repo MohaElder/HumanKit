@@ -308,7 +308,7 @@ export function setupReferences(renderer, beforeOpen, redraw) {
         const [filename, mb] = scene;
         link.href = release + filename;
         link.download = filename;
-        link.title = `Download ${filename} (${mb} MB) · Requires GitHub repository access`;
+        link.title = `Download ${filename} (${mb} MB)`;
         link.setAttribute("aria-label", link.title);
       }
       preview.setAttribute("aria-label", "View " + actor.name + "’s Blender render");

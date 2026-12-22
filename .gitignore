@@ -26,3 +26,16 @@
 
 !/brand/
 !/brand/humankit.svg
+
+!/LICENSE
+!/.github/
+!/.github/workflows/
+!/.github/workflows/pages.yml
+!/website/
+!/website/index.html
+!/website/style.css
+!/website/app.js
+!/website/robots.txt
+!/website/sitemap.xml
+!/website/llms.txt
+!/website/assets.sha256

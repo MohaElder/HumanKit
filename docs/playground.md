@@ -4,7 +4,7 @@ Select Elias, Maya or Kai to bring a face into view. In the group, drag to orbit
 
 **Blender render** opens the selected person's neutral Cycles portrait. Choose **Front**, **45°** or **Profile**. Tap the image to zoom, drag to pan and use the wheel or pinch for finer control. **Compare** shows a matching neutral WebGL frame on the left and the Blender still on the right. Drag the divider or focus it and use the arrow keys. Escape returns to the live model with the same orbit and emotion. Opening the viewer stops speech.
 
-**Download .blend** below the render thumbnail saves the selected person's editable scene (348–358 MB). Small screens may show a download arrow. Sign in to GitHub with read access to [HumanKit](https://github.com/MohaElder/HumanKit) first. Open the file in Blender 5.1.2 and press F12 to render. Each scene includes the clothed character, packed textures, hair, facial actions and studio lighting. Walking and turning run in the browser.
+**Download .blend** below the render thumbnail saves the selected person's editable scene (348–358 MB). Small screens may show a download arrow. Open the file in Blender 5.1.2 and press F12 to render. Each scene includes the clothed character, packed textures, hair, facial actions and studio lighting. Walking and turning run in the browser.
 
 **Emotion** opens a row of faces. On phones, tap the face icon beside **Speak**. Choose Neutral, Happy, Sad, Surprised, Concerned or Wink. Changes apply to the selected person. Return to **All** to see the cast together with their individual choices intact. Choosing an emotion in this view applies it to everyone. **All → Emotion → Neutral** clears the cast. Choices last until you reload.
 
@@ -91,4 +91,17 @@ Use [download.py](../playground/download.py) on each verified take. It creates a
   --python-exit-code 1 -P "$repo/playground/download.py" -- "$work/Elias.blend"
 ```
 
-Repeat with `botanist` for Maya and `chef` for Kai. Reopen the copies in Blender and compare their checks to the original takes. The [current files](https://github.com/MohaElder/HumanKit/releases/tag/playground-scenes-v1) live in a private GitHub release. For a new release, update the tag, filenames and sizes in [reference.js](../playground/reference.js) and verify each link against the uploaded asset.
+Repeat with `botanist` for Maya and `chef` for Kai. Reopen the copies in Blender and compare their checks to the original takes. The [current files](https://github.com/MohaElder/HumanKit/releases/tag/playground-scenes-v1) are available on GitHub Releases. For a new release, update the tag, filenames and sizes in [reference.js](../playground/reference.js) and verify each link against the uploaded asset.
+
+## Preview the published site locally
+
+From the repository root, download the static assets from the matching GitHub release, verify them and serve the website on loopback. Use a clean checkout to avoid overwriting any locally generated assets.
+
+```sh
+gh release download site-assets-v1 --pattern site-assets-v1.tar.gz --dir /tmp
+(cd /tmp && shasum -a 256 -c -) < website/assets.sha256 &&
+  tar -xzf /tmp/site-assets-v1.tar.gz -C website
+python3 -m http.server 4173 --bind 127.0.0.1 --directory website
+```
+
+Open [the homepage](http://localhost:4173/) or [the Playground](http://localhost:4173/playground/). [GitHub Pages](../.github/workflows/pages.yml) deploys the same verified bundle. The browser uses prerecorded motion. Motion generation tools and model weights are separate from the site.

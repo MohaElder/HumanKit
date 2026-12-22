@@ -2,7 +2,7 @@
 
 [返回项目入口](../README.md)
 
-[打开 HumanKit Playground](https://humankit-playground.silky-rook-5783.chatgpt.site)（私有 GPT Site）。拖动旋转视角，滚轮或双指缩放。点选人物后按 Speak 播放台词。旁边的菜单可以输入自定义台词。[本地构建说明](playground.md)
+[打开 HumanKit Playground](https://mohaelder.github.io/HumanKit/playground/)（无需登录）。拖动旋转视角，滚轮或双指缩放。点选人物后按 Speak 播放台词。旁边的菜单可以输入自定义台词。[本地构建说明](playground.md)
 
 此页中的素材链接指向原始制作环境。新克隆的仓库只包含代码、配置和文档，配置方法见 [Setup](setup.md)。
 
@@ -39,7 +39,7 @@
 ## 在本机运行
 
 ```sh
-cd /Users/mohaelder/Documents/Codex/2026-12-18/yo/HumanKit
+cd /path/to/HumanKit
 PY=/opt/homebrew/anaconda3/bin/python
 "$PY" -B person.py examples/botanist.json --check-inputs
 "$PY" -B person.py examples/botanist.json --quality proof --out builds/garden-01
@@ -107,7 +107,7 @@ sed "s/HumanKitPilot/$ID/g" examples/pilot.json > "$SPEC"
 | 环境变量 | 本机默认值和所需内容 |
 | --- | --- |
 | FACEKIT_ROOT | 仓库上一级 `yo`，含 `outputs/FaceKit/gnm-cast`、其工作模型和 Python 环境 |
-| BODYKIT_ROOT | `/Users/mohaelder/Documents/Codex/2026-12-19/he`，含 `work/flow6/PalmLab`、`work/body35` 和 `outputs/body38/Gallery-V38.blend` |
+| BODYKIT_ROOT | `/path/to/BodyKit`，含 `work/flow6/PalmLab`、`work/body35` 和 `outputs/body38/Gallery-V38.blend` |
 | HUMANKIT_PYTHON | `/opt/homebrew/anaconda3/bin/python`，供 MHR、网格拟合与试衣程序使用 |
 | BLENDER | `/Applications/Blender.app/Contents/MacOS/Blender` |
 
