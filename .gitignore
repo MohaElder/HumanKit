@@ -23,3 +23,6 @@
 !/playground/*.js
 !/playground/*.css
 !/playground/*.html
+
+!/brand/
+!/brand/humankit.svg

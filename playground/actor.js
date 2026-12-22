@@ -8,6 +8,12 @@ const shader = {
   attribute float tag,edge;
   attribute vec3 jaw, roundLip, smile, lid;
   attribute vec3 emotion,rise,peak;
+  attribute highp vec3 speech;
+  vec3 unpackMotion(highp float v){
+    return mod(floor(v/vec3(1.,256.,65536.)),256.)-128.;
+  }
+  uniform vec3 contacts;
+  uniform vec2 bite;
   attribute vec4 viewA,viewB;
   uniform float mood;
   uniform vec2 lift;
@@ -24,7 +30,11 @@ const shader = {
     rest=position;
     norm=normal;
     vec3 shift=jaw*pose.x+roundLip*pose.y+smile*pose.z+lid*pose.w;
-    shift+=emotion*mood+rise*lift.x+peak*lift.y;
+    shift+=unpackMotion(speech.x)*contacts.x+unpackMotion(speech.y)*contacts.y+unpackMotion(speech.z)*contacts.z;
+    float oral=(1.-smoothstep(.023,.052,abs(position.x)))*
+      (1.-smoothstep(.015,.052,abs(position.y-bite.x)))*smoothstep(-.075,-.025,position.z-bite.y);
+    float release=1.-oral*clamp(contacts.x*3.6+contacts.y*.8,0.,1.);
+    shift+=emotion*mood*release+rise*lift.x+peak*lift.y;
     vec4 p=vec4(position+shift/5000.,1.);
     float u=p.y*1.76/height;
     float w=abs(p.x)*1.76/height;
@@ -249,7 +259,23 @@ async function geometry(path, hd) {
   hair.setIndex(new T.BufferAttribute(edges, 1));
   hair.setAttribute("position", locations(nh * steps));
   hair.setAttribute("shade", new T.BufferAttribute(read(Uint8Array, nh * steps * 3), 3, true));
-  if (pos !== data.byteLength) throw Error("Incorrect character payload");
+  const extended = pos < data.byteLength;
+  if (
+    extended &&
+    (data.byteLength - pos !== 4 + 9 * count || String.fromCharCode(...read(Uint8Array, 4)) !== "LIP1")
+  )
+    throw Error("Incorrect character payload");
+  // Each component holds three signed bytes exactly in a float32 mantissa.
+  // This keeps the full rig below the 16-attribute limit on mobile GPUs.
+  const speech = new Float32Array(count * 3);
+  if (extended) {
+    for (let k = 0; k < 3; k++) {
+      const delta = read(Int8Array, count * 3);
+      for (let j = 0; j < delta.length; j += 3)
+        speech[j + k] = 0x808080 + delta[j] + 256 * delta[j + 1] + 65536 * delta[j + 2];
+    }
+  } else speech.fill(0x808080);
+  mesh.setAttribute("speech", new T.BufferAttribute(speech, 3));
   // Derive the bite plane from the incisor mesh for this actor.
   const p = mesh.attributes.position.array,
     tags = mesh.attributes.tag.array;
@@ -352,6 +378,7 @@ class Person {
         center: { value: new V(...info.center) },
         mood: { value: 0 },
         lift: { value: new T.Vector2() },
+        contacts: { value: new T.Vector3() },
         expressionMap: { value: maps.vowelMap.value },
         height: { value: this.h },
         eye: { value: this.eye },
@@ -479,7 +506,11 @@ class Person {
     // Prevent the closed eyelid and open jaw from overshooting their limits.
     const eye = this.shown === "wink" ? 1 - level : 1;
     const mouth = ["surprise", "happy"].includes(this.shown) ? 1 - 0.45 * level : 1;
-    this.pose.set(talk.x * mouth, talk.y, talk.z * 0.75, blink * eye);
+    // These are the three measured rig deltas appended by lip_shapes.py.
+    const seal = talk.seal || 0,
+      bite = talk.bite || 0;
+    u.contacts.value.set(0.28 * seal, 0.72 * bite, 0.48 * (talk.tip || 0));
+    this.pose.set(talk.x * mouth * (1 - seal), talk.y * (1 - seal), talk.z * 0.75 * (1 - seal), blink * eye);
     const swallow = (t + 3) % 13.7;
     const lift = Math.max(0, 1 - Math.abs(swallow - 0.34) / (swallow < 0.34 ? 0.34 : 0.71));
     const a = lift * lift * (3 - 2 * lift);

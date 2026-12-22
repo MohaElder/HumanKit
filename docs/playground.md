@@ -1,4 +1,4 @@
-# The Playground
+# HumanKit / Playground
 
 Select Elias, Maya or Kai to bring a face into view. In the group, drag to orbit, scroll or pinch to zoom, and use the pause control to freeze the walk. Shift-drag moves the camera target vertically. The number keys 1–3 select a person and 0 returns to everyone.
 
@@ -20,7 +20,34 @@ The [reference renderer](../playground/portraits.py) reopens the original verifi
 
 [Packing](../playground/pack.py) produces a walking mesh and a separate portrait for each person. Selecting a person loads their full facial geometry, high-resolution plates, thicker collar and about 56,000 individually lit strand curves. The other two stay at walking resolution. The viewer releases the previous portrait when switching actors. Let the portrait load before judging the hair. Use a profile and a three-quarter view as well as the front. The [WebGL renderer](../playground/actor.js) uses those shapes and the existing joint positions. It plants each foot with a two-bone leg solve. The walk runs in the browser and does not modify the source scenes.
 
-The [six demo lines](../playground/lines.py) use [Kokoro ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). Each clip has a 50 Hz mouth animation sampled from the sound. Custom speech uses approximate timing from browser word events. The preview has baked lighting, a simplified groom and procedural motion. Keep the Blender scenes for production renders.
+### LipKit
+
+The [demo exporter](../playground/lines.py) renders six English lines with [Kokoro ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). To drive a character with your own **recording**, supply the local [lipsync-2d](https://huggingface.co/Lumonopolis/lipsync-2d) offline ONNX model. The [audio baker](../playground/lipkit.py) decodes mono 16 kHz sound with FFmpeg and maps 15 predicted visual speech classes plus three continuous curves to six controls. Each JSON row holds percentages for jaw opening, rounding, spreading, lip closure, lower lip tuck and tongue tip at 50 Hz. Neighboring frames anticipate rounding and preserve brief closures. Playback follows the audio clock. Weights stay on the build machine.
+
+From the project root, set `LIP_MODEL` to a local offline model with `mel` input and `viseme15_logits` and `mouth_curves` outputs. Use Python with NumPy and ONNX Runtime. To bake a recording into an **editable Blender action**, choose a new output path and a neutral verified take. The action retains subframe timing at the scene's frame rate. The optional audio strip is packed into the copy.
+
+```sh
+python3 playground/lipkit.py --model "$LIP_MODEL" voice.wav speech.json
+"$BLENDER" -b --factory-startup --disable-autoexec "$TAKES/botanist/Person.blend" \
+  --python-exit-code 1 -P "$PWD/playground/lip_action.py" -- \
+  "$PWD/speech.json" "$PWD/Speaking.blend" --audio "$PWD/voice.wav"
+```
+
+**Browser text** takes a separate path. [LipKit](../playground/lipkit.js) looks up English pronunciations in a local CMUdict export, estimates the time of each sound from stress and speech rate, and adjusts to word boundaries when the device voice supplies them. Unknown words use spelling rules. Numbers work best spelled out. Timing, proper names and words with multiple pronunciations can differ from the device voice. This path never captures microphone audio.
+
+**Playground export.** Run the following from the scratch directory after the packing step below, before starting the server. Set `CMU_DATA` to the installed [cmudict](https://pypi.org/project/cmudict/) package's `cmudict/data` directory. Keep its license with the dictionary. The mesh extension uses each actor's own shape keys for closures, F/V and tongue contact. Build the JS and meshes together. Without the optional model, the default exporter estimates three channels from energy and frequency. The current player also accepts those older tracks and meshes.
+
+```sh
+python3 "$repo/playground/pronunciation.py" "$CMU_DATA" dist
+python3 "$repo/playground/lines.py" "$VOICES" dist --lip-model "$LIP_MODEL"
+for actor in pilot botanist chef
+do
+  "$BLENDER" -b --factory-startup --disable-autoexec "$TAKES/$actor/Person.blend" \
+    --python-exit-code 1 -P "$repo/playground/lip_shapes.py" -- "$work/dist/$actor"
+done
+```
+
+To check the result, compare “mum”, “five”, “through” and “see” with the same character and camera. Look for closed lips on M, lower lip contact on F, tongue lift on TH and spreading on EE. Test at normal speed with sound. The preview has baked lighting, a simplified groom and procedural motion.
 
 ### Walking and turning
 

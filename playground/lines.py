@@ -1,9 +1,10 @@
 """Render the demo dialogue offline with Kokoro ONNX, no voice runtime on the site."""
 
+import argparse
 from pathlib import Path
 import json
 import subprocess
-import sys
+import lipkit
 
 import numpy as np
 import onnxruntime as ort
@@ -34,7 +35,13 @@ lines = {
         ],
     ),
 }
-root, dest = map(Path, sys.argv[1:])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("voices", type=Path)
+parser.add_argument("dest", type=Path)
+parser.add_argument("--lip-model", type=Path, help="Offline lipsync-2d ONNX model")
+args = parser.parse_args()
+root, dest = args.voices, args.dest
+lip_model = lipkit.load_model(args.lip_model) if args.lip_model else None
 session = ort.InferenceSession(str(root / "model_quantized.onnx"), providers=["CPUExecutionProvider"])
 vocab = json.loads((root / "tokenizer.json").read_text())["model"]["vocab"]
 for person, (voice, speed, texts) in lines.items():
@@ -72,7 +79,12 @@ for person, (voice, speed, texts) in lines.items():
             input=audio.tobytes(),
             check=True,
         )
-        # 50 Hz jaw opening and lip rounding. Preserve silent gaps and consonant closures.
+        if lip_model is not None:
+            track = lipkit.bake(lip_model, base.with_suffix(".mp3"))
+            base.with_suffix(".json").write_text(json.dumps(track.tolist(), separators=(",", ":")))
+            print(person, number, len(track), "LipKit frames")
+            continue
+        # Lightweight fallback for installations without the optional model.
         windows = np.pad(audio, (0, -len(audio) % 480)).reshape(-1, 480)
         rms = np.sqrt((windows**2).mean(axis=1))
         energy = np.clip((rms / np.percentile(rms, 94)) ** 0.68 - 0.045, 0, 1)

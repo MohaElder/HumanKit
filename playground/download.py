@@ -74,7 +74,7 @@ def main():
     )
     readme.clear()
     readme.write(
-        f"The Playground / {dest.stem}\n"
+        f"HumanKit / Playground / {dest.stem}\n"
         "Made with HumanKit. This editable scene includes the packed textures and "
         "portrait inputs used by its shaders. Press F12 to render the active camera. "
         "The walking animation runs in the WebGL viewer.\n\n" + instructions

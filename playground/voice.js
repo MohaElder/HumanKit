@@ -1,3 +1,8 @@
+import { dictionary, sampleTrack, phrase } from "./lipkit.js";
+let lexicon = {};
+dictionary().then((words) => {
+  lexicon = words;
+});
 // Speech stays with the browser's device voices. Text and visemes work without a voice.
 const synth = window.speechSynthesis;
 const host = document.querySelector(".caption");
@@ -20,7 +25,15 @@ export function stop() {
 }
 export function say(who, text, index) {
   stop();
-  const item = { who, text, start: now(), until: 0, audio: false, pending: false, at: 0, when: 0 };
+  const item = {
+    who,
+    text,
+    start: now(),
+    until: 0,
+    audio: false,
+    pending: false,
+    plan: phrase(text, lexicon, who.rate),
+  };
   active = item;
   document.querySelector("#line").textContent = text;
   document.querySelector("#speaker").textContent = who.name;
@@ -32,7 +45,7 @@ export function say(who, text, index) {
     if (item !== active) return;
     item.audio = item.pending = false;
     item.start = now();
-    item.until = item.start + Math.max(2.6, text.length * 0.075);
+    item.until = item.start + Math.max(2.6, item.plan.duration + 0.4);
     fallback.hidden = false;
   }
   if (index >= 0) {
@@ -70,12 +83,11 @@ export function say(who, text, index) {
       if (item !== active || !item.pending) return;
       item.pending = false;
       item.audio = true;
-      item.start = item.when = now();
+      item.start = now();
     };
     u.onboundary = (e) => {
       if (item === active && item.audio && e.name === "word") {
-        item.at = e.charIndex;
-        item.when = now();
+        item.plan.boundary(e.charIndex, now() - item.start);
       }
     };
     u.onend = () => {
@@ -110,29 +122,21 @@ export function speaking() {
 export function animateVoice(who, vec, dt) {
   const a = active,
     t = now();
-  let open = 0,
-    purse = 0,
-    wide = 0;
+  let frame = [0, 0, 0, 0, 0, 0];
   if (a && a.who === who) {
-    if ((a.until && t > a.until) || t - a.start > Math.max(15, a.text.length * 0.22)) stop();
-    else if (a.clip && a.curve && !a.done) {
-      const frame = a.curve[Math.floor(a.clip.currentTime * 50)] || [0, 0, 0];
-      open = frame[0] * 0.01;
-      purse = frame[1] * 0.01;
-      wide = frame[2] * 0.01;
-    } else if (!a.pending && !a.done) {
-      const age = t - a.start;
-      const i = a.audio ? a.at + Math.floor((t - a.when) * 13) : Math.floor(age / 0.075);
-      const c = a.text[i % a.text.length].toLowerCase();
-      const osc = 0.52 + 0.48 * Math.sin(age * 28 - 1);
-      open = /[mbp.,?! ]/.test(c) ? 0.02 : /[aeiouy]/.test(c) ? 0.39 + 0.46 * osc : 0.09 + 0.39 * osc;
-      purse = /[ouwq]/.test(c) ? 0.67 : 0;
-      wide = /[iey]/.test(c) ? 0.53 : 0.08;
+    if ((a.until && t > a.until) || t - a.start > Math.max(15, a.text.length * 0.3)) stop();
+    else if (!a.done && !a.pending) {
+      if (a.clip && a.curve) frame = sampleTrack(a.curve, a.clip.currentTime + 0.026);
+      else frame = a.plan.at(t - a.start);
     }
   }
-  const k = 1 - Math.exp(-27 * dt);
-  vec.x += (open - vec.x) * k;
-  vec.y += (purse - vec.y) * k;
-  vec.z += (wide - vec.z) * k;
+  const alpha = 1 - Math.exp(-42 * dt);
+  const [open, round, spread, seal, bite, tip] = frame;
+  vec.x += (open - vec.x) * alpha;
+  vec.y += (round - vec.y) * alpha;
+  vec.z += (spread - vec.z) * alpha;
+  // Do not interpolate a short plosive back into a half-open vowel.
+  vec.seal = seal;
+  vec.bite = bite;
+  vec.tip = tip;
 }
-window.addEventListener("pagehide", stop);

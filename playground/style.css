@@ -64,6 +64,14 @@ h1 {
   align-items: center;
   gap: 10px;
 }
+h1 span {
+  color: var(--secondary);
+  font-size: 0.73em;
+  letter-spacing: -0.03em;
+  font-weight: 480;
+  white-space: pre;
+  word-spacing: 0.28em;
+}
 #repository,
 .download {
   color: var(--ink);
@@ -435,12 +443,22 @@ form button[type="submit"] {
     height: 14px;
   }
 }
-@media (max-width: 370px) {
+@media (max-width: 410px) {
+  h1 {
+    font-size: 17px;
+    gap: 5px;
+  }
+  h1 span {
+    word-spacing: normal;
+  }
+}
+@media (max-width: 380px) {
   header {
     padding-inline: 10px;
   }
   h1 {
-    font-size: 16px;
+    white-space: nowrap;
+    font-size: clamp(14px, 4.3vw, 16px);
     gap: 4px;
     letter-spacing: -0.7px;
   }
@@ -1002,5 +1020,10 @@ form button[type="submit"] {
   #renderTitle span,
   .renderHead .download {
     display: none;
+  }
+}
+@media (max-width: 350px) {
+  .toolbar button {
+    width: 30px;
   }
 }

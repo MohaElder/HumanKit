@@ -12,6 +12,7 @@ function capture(obj, degrees, renderer, output) {
   camera.position.copy(obj.root.localToWorld(offset.add(center)));
   camera.lookAt(obj.root.localToWorld(center));
   const u = obj.uniforms;
+  const contacts = u.contacts.value;
   const bones = u.bones.value;
   const pose = u.pose.value,
     lift = u.lift.value,
@@ -25,6 +26,7 @@ function capture(obj, degrees, renderer, output) {
   try {
     u.bones.value = matrices;
     hair.value = matrices[1];
+    u.contacts.value = new T.Vector3();
     u.pose.value = new T.Vector4(0, 0, 0, 0);
     u.lift.value = new T.Vector2();
     u.mood.value = 0;
@@ -36,6 +38,7 @@ function capture(obj, degrees, renderer, output) {
   } finally {
     u.bones.value = bones;
     hair.value = bones[1];
+    u.contacts.value = contacts;
     u.pose.value = pose;
     u.lift.value = lift;
     u.mood.value = mood;

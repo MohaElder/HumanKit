@@ -520,7 +520,13 @@ function frame(ms) {
       radius,
       yaw,
       tilt,
-      ...people.flatMap(({ obj }) => [obj.mesh.geometry.id, obj.shown, obj.mix, ...obj.pose.toArray()]),
+      ...people.flatMap(({ obj }) => [
+        obj.mesh.geometry.id,
+        obj.shown,
+        obj.mix,
+        ...obj.pose.toArray(),
+        ...obj.uniforms.contacts.value.toArray(),
+      ]),
     ].join("/");
     if (key !== stillKey) renderer.render(scene, camera);
     stillKey = key;
